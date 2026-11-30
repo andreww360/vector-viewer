@@ -88,8 +88,11 @@ object NetworkShares {
 
     fun folderUri(serverId: String, path: String): String = "$SCHEME://folder/$serverId?path=${Uri.encode(path)}"
 
-    fun parse(uri: Uri): Pair<String, String>? =
-        if (uri.scheme == SCHEME) Pair(uri.pathSegments.firstOrNull() ?: return null, uri.getQueryParameter("path").orEmpty()) else null
+    fun parse(uri: Uri): Pair<String, String>? {
+        if (uri.scheme != SCHEME) return null
+        val id = uri.pathSegments.firstOrNull() ?: return null
+        return Pair(id, uri.getQueryParameter("path").orEmpty())
+    }
 
     fun server(id: String): Server? = _servers.value.firstOrNull { it.id == id }
 
