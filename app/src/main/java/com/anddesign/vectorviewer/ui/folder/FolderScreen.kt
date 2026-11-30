@@ -57,6 +57,16 @@ import com.anddesign.vectorviewer.R
 import com.anddesign.vectorviewer.format.VectorFormat
 import com.anddesign.vectorviewer.ui.components.DocThumbnail
 import com.anddesign.vectorviewer.ui.components.FormatBadge
+import com.anddesign.vectorviewer.ui.components.BrowserItem
+import com.anddesign.vectorviewer.ui.components.FileItemsView
+import com.anddesign.vectorviewer.ui.components.SortKey
+import com.anddesign.vectorviewer.ui.components.ViewMode
+import com.anddesign.vectorviewer.ui.components.ViewPrefs
+import com.anddesign.vectorviewer.ui.components.ViewSortActions
+import com.anddesign.vectorviewer.ui.components.rememberViewPrefs
+import com.anddesign.vectorviewer.ui.components.sortItems
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
 import com.anddesign.vectorviewer.ui.theme.Accent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -67,18 +77,24 @@ private class FolderEntry(
     val name: String,
     val isDir: Boolean,
     val modified: Long,
+    val size: Long,
 )
 
 /** Galería de una carpeta (local o en la nube) con miniaturas, búsqueda y orden. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FolderScreen(treeUri: String, title: String, onOpenFile: (String) -> Unit, onOpenSearch: () -> Unit, onBack: () -> Unit) {
+fun FolderScreen(
+    treeUri: String,
+    title: String,
+    onOpenFile: (String) -> Unit,
+    onOpenSearch: (scopeUri: String?, scopeName: String?) -> Unit,
+    onBack: () -> Unit,
+) {
     val context = LocalContext.current
     val root = remember(treeUri) { DocumentFile.fromTreeUri(context, Uri.parse(treeUri)) }
     val stack = remember(treeUri) { mutableStateListOf<DocumentFile>().apply { root?.let { add(it) } } }
     val current = stack.lastOrNull()
-    var query by rememberSaveable { mutableStateOf("") }
-    var sortByDate by rememberSaveable { mutableStateOf(false) }
+    val (prefs, setPrefs) = rememberViewPrefs("folder", ViewPrefs(ViewMode.LARGE_ICONS, SortKey.NAME, true))
     val favoriteFolders by Repos.library.favoriteFolders.collectAsStateWithLifecycle()
     val currentUri = current?.uri?.toString()
     val isFavorite = currentUri != null && favoriteFolders.any { it.uri == currentUri }
@@ -96,7 +112,7 @@ fun FolderScreen(treeUri: String, title: String, onOpenFile: (String) -> Unit, o
                         val name = f.name ?: return@mapNotNull null
                         val isDir = f.isDirectory
                         if (!isDir && !VectorFormat.isSupportedName(name)) return@mapNotNull null
-                        FolderEntry(f, f.uri, name, isDir, f.lastModified())
+                        FolderEntry(f, f.uri, name, isDir, f.lastModified(), if (isDir) -1L else f.length())
                     }
                 }.getOrDefault(emptyList())
             }
@@ -143,69 +159,56 @@ fun FolderScreen(treeUri: String, title: String, onOpenFile: (String) -> Unit, o
                             )
                         }
                     }
-                    IconButton(onClick = onOpenSearch) {
+                    IconButton(onClick = { onOpenSearch(null, null) }) {
                         Icon(Icons.Outlined.TravelExplore, contentDescription = stringResource(R.string.search_all))
                     }
-                    IconButton(onClick = { sortByDate = !sortByDate }) {
-                        Icon(
-                            if (sortByDate) Icons.Outlined.SortByAlpha else Icons.Outlined.Schedule,
-                            contentDescription = stringResource(if (sortByDate) R.string.sort_name else R.string.sort_date),
-                        )
-                    }
+                    ViewSortActions(prefs, setPrefs, listOf(SortKey.NAME, SortKey.MODIFIED, SortKey.TYPE, SortKey.SIZE))
                 },
             )
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                singleLine = true,
-                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                placeholder = { Text(stringResource(R.string.search_folder)) },
+            // Barra de búsqueda: abre el buscador dentro de esta carpeta (con opción de buscar en todas)
+            Surface(
+                onClick = { currentUri?.let { onOpenSearch(it, current?.name ?: title) } },
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.surfaceVariant,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            )
+            ) {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Search, contentDescription = null, tint = Accent)
+                    Text(
+                        stringResource(R.string.search_in_folder, current?.name ?: title),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 12.dp),
+                    )
+                }
+            }
 
             val list = entries
-            val order = if (sortByDate) {
-                compareByDescending<FolderEntry> { it.isDir }.thenByDescending { it.modified }
-            } else {
-                compareByDescending<FolderEntry> { it.isDir }.thenBy { it.name.lowercase() }
+            val byKey = remember(list) { list.orEmpty().associateBy { it.uri.toString() } }
+            val items = remember(list, prefs) {
+                sortItems(list.orEmpty().map { BrowserItem(it.uri.toString(), it.name, it.isDir, it.uri.toString(), it.modified, it.size) }, prefs)
             }
-            val filtered = list.orEmpty()
-                .filter { query.isBlank() || it.name.contains(query, ignoreCase = true) }
-                .sortedWith(order)
 
             if (list == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            } else if (filtered.isEmpty()) {
+            } else if (items.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(stringResource(R.string.empty_folder), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-            } else LazyVerticalGrid(
-                columns = GridCells.Adaptive(150.dp),
-                contentPadding = PaddingValues(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                items(filtered, key = { it.uri.toString() }) { e ->
-                    Card(onClick = { if (e.isDir) stack.add(e.file) else onOpenFile(e.uri.toString()) }) {
-                        Column(Modifier.padding(8.dp)) {
-                            if (e.isDir) {
-                                Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Outlined.Folder, contentDescription = null, tint = Accent, modifier = Modifier.size(56.dp))
-                                }
-                            } else {
-                                DocThumbnail(e.uri.toString(), Modifier.fillMaxWidth().aspectRatio(1f), version = e.modified)
-                            }
-                            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (!e.isDir) FormatBadge(VectorFormat.fromExtension(e.name).badge, Modifier.padding(end = 6.dp))
-                                Text(e.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                    }
-                }
-            }
+            } else FileItemsView(
+                items = items,
+                prefs = prefs,
+                onPrefsChange = setPrefs,
+                onClick = { item ->
+                    val e = byKey[item.key]
+                    if (e != null && e.isDir) stack.add(e.file) else onOpenFile(item.uri)
+                },
+                showLocation = false,
+            )
         }
     }
 }

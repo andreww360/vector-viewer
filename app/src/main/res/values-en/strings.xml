@@ -78,4 +78,29 @@
     <string name="onedrive_sign_out">Sign out of OneDrive</string>
     <string name="onedrive_error">Could not connect to OneDrive</string>
     <string name="retry">Retry</string>
+    <!-- Views and sorting (like Windows File Explorer) -->
+    <string name="view_menu">View</string>
+    <string name="view_large_icons">Large icons</string>
+    <string name="view_medium_icons">Medium icons</string>
+    <string name="view_small_icons">Small icons</string>
+    <string name="view_list">List</string>
+    <string name="view_details">Details</string>
+    <string name="view_tiles">Tiles</string>
+    <string name="view_content">Content</string>
+    <string name="sort_menu">Sort by</string>
+    <string name="sort_relevance">Relevance</string>
+    <string name="sort_ascending">Ascending</string>
+    <string name="sort_descending">Descending</string>
+    <string name="col_name">Name</string>
+    <string name="col_modified">Date modified</string>
+    <string name="col_type">Type</string>
+    <string name="col_size">Size</string>
+    <string name="col_location">Location</string>
+    <string name="type_folder">File folder</string>
+    <string name="type_file">%1$s file</string>
+    <string name="search_in_folder">Search in “%1$s”</string>
+    <string name="scope_this_folder">In “%1$s”</string>
+    <string name="scope_everywhere">All folders</string>
+    <string name="scanning_folder">Searching “%1$s”… %2$d files</string>
+    <string name="folder_scope_status">%1$d files in “%2$s” and its subfolders</string>
 </resources>

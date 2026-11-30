@@ -64,17 +64,29 @@ import com.anddesign.vectorviewer.data.OneDrive
 import com.anddesign.vectorviewer.data.Repos
 import com.anddesign.vectorviewer.format.VectorFormat
 import com.anddesign.vectorviewer.ui.components.DocThumbnail
-import com.anddesign.vectorviewer.ui.components.FormatBadge
+import com.anddesign.vectorviewer.ui.components.BrowserItem
+import com.anddesign.vectorviewer.ui.components.FileItemsView
+import com.anddesign.vectorviewer.ui.components.SortKey
+import com.anddesign.vectorviewer.ui.components.ViewMode
+import com.anddesign.vectorviewer.ui.components.ViewPrefs
+import com.anddesign.vectorviewer.ui.components.ViewSortActions
+import com.anddesign.vectorviewer.ui.components.rememberViewPrefs
+import com.anddesign.vectorviewer.ui.components.sortItems
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.TravelExplore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 private val FORMAT_FILTERS = listOf("AI", "PDF", "EPS", "SVG", "CDR", "DXF", "PLT")
 
-/** Búsqueda global en todas las carpetas guardadas (con subcarpetas) y en los recientes. */
+/**
+ * Búsqueda: en la carpeta actual (con sus subcarpetas, recorrida en vivo) o global
+ * (todas las carpetas guardadas, recientes y OneDrive). Resultados con vistas y orden como en Windows.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SearchScreen(onOpenFile: (String) -> Unit, onBack: () -> Unit) {
+fun SearchScreen(scopeUri: String?, scopeName: String?, onOpenFile: (String) -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val index by FileIndex.state.collectAsStateWithLifecycle()
     val folders by Repos.library.folders.collectAsStateWithLifecycle()
@@ -82,6 +94,19 @@ fun SearchScreen(onOpenFile: (String) -> Unit, onBack: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var formatFilter by rememberSaveable { mutableStateOf<String?>(null) }
     val focus = remember { FocusRequester() }
+    var inFolder by rememberSaveable { mutableStateOf(scopeUri != null) }
+    val (prefs, setPrefs) = rememberViewPrefs("search", ViewPrefs(ViewMode.CONTENT, SortKey.RELEVANCE, true))
+    var folderRefresh by remember { mutableStateOf(0) }
+    var folderCount by remember { mutableStateOf(0) }
+    var folderScanning by remember { mutableStateOf(false) }
+    val folderFiles by produceState<List<IndexedFile>?>(null, scopeUri, folderRefresh) {
+        if (scopeUri == null) return@produceState
+        value = null; folderScanning = true; folderCount = 0
+        value = withContext(Dispatchers.IO) {
+            FileIndex.scanFolder(context, scopeUri, scopeName ?: "") { n -> folderCount = n }
+        }
+        folderScanning = false
+    }
     val recentsLabel = stringResource(R.string.recents)
 
     LaunchedEffect(folders) { FileIndex.ensureFresh(context) }
@@ -105,10 +130,12 @@ fun SearchScreen(onOpenFile: (String) -> Unit, onBack: () -> Unit) {
         }
     }
 
-    val results by produceState<List<IndexedFile>?>(null, all, query, formatFilter) {
+    val source: List<IndexedFile>? = if (inFolder) folderFiles else all
+    val results by produceState<List<IndexedFile>?>(null, source, query, formatFilter) {
+        val src = source ?: run { value = null; return@produceState }
         delay(120)
         val format = formatFilter?.let { VectorFormat.fromBadge(it) }
-        value = withContext(Dispatchers.Default) { FileIndex.search(all, query, format) }
+        value = withContext(Dispatchers.Default) { FileIndex.search(src, query, format) }
     }
 
     // OneDrive: búsqueda en vivo en todo el OneDrive (si hay sesión iniciada)
@@ -116,7 +143,7 @@ fun SearchScreen(onOpenFile: (String) -> Unit, onBack: () -> Unit) {
     val oneDriveResults by produceState(emptyList<IndexedFile>(), query, oneDriveAccount) {
         value = emptyList()
         val q = query.trim()
-        if (oneDriveAccount != null && q.length >= 2) {
+        if (!inFolder && oneDriveAccount != null && q.length >= 2) {
             delay(400)
             value = runCatching {
                 OneDrive.search(context, q).filter { !it.isFolder }.map {
@@ -129,6 +156,16 @@ fun SearchScreen(onOpenFile: (String) -> Unit, onBack: () -> Unit) {
         val known = local.mapTo(HashSet()) { it.uri }
         val format = formatFilter?.let { VectorFormat.fromBadge(it) }
         local + oneDriveResults.filter { it.uri !in known && (format == null || VectorFormat.fromExtension(it.name) == format) }
+    }
+    val items = remember(combined, prefs) {
+        combined?.let { list ->
+            sortItems(
+                list.map { f ->
+                    BrowserItem(f.uri, f.name, false, f.uri, f.modified, f.size, listOf(f.folder, f.path).filter { it.isNotBlank() }.joinToString(" / "))
+                },
+                prefs,
+            )
+        }
     }
 
     Scaffold(
@@ -160,7 +197,10 @@ fun SearchScreen(onOpenFile: (String) -> Unit, onBack: () -> Unit) {
                             Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.clear))
                         }
                     }
-                    IconButton(onClick = { FileIndex.ensureFresh(context, force = true) }, enabled = !index.scanning) {
+                    IconButton(
+                        onClick = { if (inFolder) folderRefresh++ else FileIndex.ensureFresh(context, force = true) },
+                        enabled = if (inFolder) !folderScanning else !index.scanning,
+                    ) {
                         Icon(Icons.Outlined.Refresh, contentDescription = stringResource(R.string.refresh_index))
                     }
                 },
@@ -168,7 +208,28 @@ fun SearchScreen(onOpenFile: (String) -> Unit, onBack: () -> Unit) {
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            if (index.scanning) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (if (inFolder) folderScanning else index.scanning) LinearProgressIndicator(Modifier.fillMaxWidth())
+
+            if (scopeUri != null) {
+                Row(
+                    Modifier.padding(horizontal = 12.dp).padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilterChip(
+                        selected = inFolder,
+                        onClick = { inFolder = true },
+                        leadingIcon = { Icon(Icons.Outlined.Folder, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        label = { Text(stringResource(R.string.scope_this_folder, scopeName ?: ""), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    FilterChip(
+                        selected = !inFolder,
+                        onClick = { inFolder = false },
+                        leadingIcon = { Icon(Icons.Outlined.TravelExplore, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        label = { Text(stringResource(R.string.scope_everywhere), maxLines = 1) },
+                    )
+                }
+            }
 
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -190,20 +251,26 @@ fun SearchScreen(onOpenFile: (String) -> Unit, onBack: () -> Unit) {
                 }
             }
 
-            Text(
-                text = if (index.scanning) {
-                    stringResource(R.string.indexing, index.scannedCount)
-                } else {
-                    stringResource(R.string.index_status, index.files.size, folders.size)
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = when {
+                        inFolder && folderScanning -> stringResource(R.string.scanning_folder, scopeName ?: "", folderCount)
+                        inFolder -> stringResource(R.string.folder_scope_status, folderFiles?.size ?: 0, scopeName ?: "")
+                        index.scanning -> stringResource(R.string.indexing, index.scannedCount)
+                        else -> stringResource(R.string.index_status, index.files.size, folders.size)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                ViewSortActions(prefs, setPrefs, SortKey.entries)
+            }
 
-            val list = combined
+            val list = items
             when {
-                folders.isEmpty() && recents.isEmpty() && oneDriveAccount == null -> NoFolders { addFolder.launch(null) }
+                !inFolder && folders.isEmpty() && recents.isEmpty() && oneDriveAccount == null -> NoFolders { addFolder.launch(null) }
                 list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 list.isEmpty() -> Column(
                     Modifier.fillMaxSize().padding(32.dp),
@@ -215,14 +282,18 @@ fun SearchScreen(onOpenFile: (String) -> Unit, onBack: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                     )
-                    if (folders.isEmpty()) {
+                    if (!inFolder && folders.isEmpty()) {
                         Button(onClick = { addFolder.launch(null) }) { Text(stringResource(R.string.add_folder)) }
                     }
                 }
-                else -> LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-                    items(list, key = { it.uri }) { f -> ResultRow(f) { onOpenFile(f.uri) } }
-                    if (folders.isNotEmpty()) {
-                        item {
+                else -> FileItemsView(
+                    items = list,
+                    prefs = prefs,
+                    onPrefsChange = setPrefs,
+                    onClick = { onOpenFile(it.uri) },
+                    showLocation = true,
+                    footer = if (!inFolder && folders.isNotEmpty()) {
+                        {
                             Row(
                                 Modifier.fillMaxWidth().clickable { addFolder.launch(null) }.padding(16.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -231,34 +302,11 @@ fun SearchScreen(onOpenFile: (String) -> Unit, onBack: () -> Unit) {
                                 Text("  " + stringResource(R.string.add_folder))
                             }
                         }
-                    }
-                }
+                    } else null,
+                )
             }
         }
     }
-}
-
-@Composable
-private fun ResultRow(f: IndexedFile, onClick: () -> Unit) {
-    val location = listOf(f.folder, f.path).filter { it.isNotBlank() }.joinToString(" / ")
-    val date = if (f.modified > 0) " · " + DateUtils.getRelativeTimeSpanString(f.modified).toString() else ""
-    ListItem(
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.clickable(onClick = onClick),
-        leadingContent = { DocThumbnail(f.uri, Modifier.size(52.dp), version = f.modified) },
-        headlineContent = { Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                FormatBadge(VectorFormat.fromExtension(f.name).badge, Modifier.padding(end = 6.dp))
-                Text(
-                    location + date,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        },
-    )
 }
 
 @Composable

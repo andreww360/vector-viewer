@@ -151,6 +151,48 @@ object FileIndex {
     }
 
     /**
+     * Recorre en vivo una carpeta y todas sus subcarpetas (búsqueda "en esta carpeta", como en Windows).
+     * [dirUri] puede ser la raíz de una carpeta guardada o una subcarpeta dentro de ella.
+     */
+    suspend fun scanFolder(context: Context, dirUri: String, label: String, onProgress: (Int) -> Unit): List<IndexedFile> {
+        val tree = Uri.parse(dirUri)
+        val startId = runCatching { DocumentsContract.getDocumentId(tree) }.getOrNull()
+            ?: runCatching { DocumentsContract.getTreeDocumentId(tree) }.getOrNull()
+            ?: return emptyList()
+        val resolver = context.contentResolver
+        val out = ArrayList<IndexedFile>()
+        val queue = ArrayDeque<Triple<String, String, Int>>()
+        queue.add(Triple(startId, "", 0))
+        while (queue.isNotEmpty() && out.size < MAX_FILES) {
+            coroutineContext.ensureActive()
+            val (docId, path, depth) = queue.removeFirst()
+            val before = out.size
+            runCatching {
+                resolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId), PROJECTION, null, null, null)?.use { c ->
+                    while (c.moveToNext()) {
+                        val id = c.getString(0)
+                        val name = c.getString(1)
+                        if (id == null || name == null) {
+                            // fila inválida: se ignora
+                        } else if (c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) {
+                            if (depth < MAX_DEPTH && !name.startsWith(".")) queue.add(Triple(id, if (path.isEmpty()) name else "$path / $name", depth + 1))
+                        } else if (VectorFormat.isSupportedName(name)) {
+                            out.add(
+                                IndexedFile(
+                                    DocumentsContract.buildDocumentUriUsingTree(tree, id).toString(), name, label, path,
+                                    if (c.isNull(3)) 0L else c.getLong(3), if (c.isNull(4)) -1L else c.getLong(4),
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+            if (out.size != before) onProgress(out.size)
+        }
+        return out
+    }
+
+    /**
      * Todas las palabras deben aparecer en el nombre, la carpeta o la ruta (sin importar
      * mayúsculas ni tildes). Primero las coincidencias en el nombre, luego las más nuevas.
      */

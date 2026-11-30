@@ -26,7 +26,8 @@ import com.anddesign.vectorviewer.ui.viewer.ViewerScreen
 
 sealed interface Screen {
     data object Home : Screen
-    data object Search : Screen
+    /** Búsqueda; con [scopeUri] parte buscando dentro de esa carpeta (y sus subcarpetas). */
+    data class Search(val scopeUri: String? = null, val scopeName: String? = null) : Screen
     data class Viewer(val uri: String) : Screen
     data class Folder(val treeUri: String, val name: String) : Screen
     data class OneDriveFolder(val folderId: String, val name: String) : Screen
@@ -112,10 +113,12 @@ private fun AppRoot(nav: AppNavViewModel) {
         Screen.Home -> HomeScreen(
             onOpenFile = { nav.push(Screen.Viewer(it)) },
             onOpenFolder = { uri, name -> openFolder(uri, name) },
-            onOpenSearch = { nav.push(Screen.Search) },
+            onOpenSearch = { nav.push(Screen.Search()) },
             onOpenOneDrive = { openOneDrive() },
         )
-        Screen.Search -> SearchScreen(
+        is Screen.Search -> SearchScreen(
+            scopeUri = screen.scopeUri,
+            scopeName = screen.scopeName,
             onOpenFile = { nav.push(Screen.Viewer(it)) },
             onBack = { nav.pop() },
         )
@@ -130,7 +133,7 @@ private fun AppRoot(nav: AppNavViewModel) {
             treeUri = screen.treeUri,
             title = screen.name,
             onOpenFile = { nav.push(Screen.Viewer(it)) },
-            onOpenSearch = { nav.push(Screen.Search) },
+            onOpenSearch = { uri, name -> nav.push(Screen.Search(uri, name)) },
             onBack = { nav.pop() },
         )
     }
