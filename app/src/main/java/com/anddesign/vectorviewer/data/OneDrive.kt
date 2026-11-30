@@ -201,7 +201,7 @@ object OneDrive {
      */
     suspend fun search(context: Context, query: String, folderId: String? = null): List<Item> = withContext(Dispatchers.IO) {
         // Catálogo guardado en el teléfono: instantáneo y exacto
-        OneDriveCatalog.search(query, folderId)?.let { return@withContext it }
+        OneDriveCatalog.search(context, query, folderId)?.let { return@withContext it }
         if (folderId == null || folderId == "root") return@withContext searchAt(context, "$GRAPH/me/drive/root", query).distinctBy { it.id }
         // Dentro de una carpeta: se listan todos sus archivos y subcarpetas (delta) y se compara el nombre
         // en la app, como el Explorador de Windows. La búsqueda de Microsoft no respeta la carpeta en
@@ -276,6 +276,8 @@ object OneDrive {
                 .optJSONArray("value")?.optJSONObject(0)?.optJSONObject("medium")?.optString("url")?.ifBlank { null }
         }.getOrNull()
     }
+
+    fun folderPathOf(context: Context, folderId: String): String? = folderPath(context, folderId)
 
     /** Ruta de una carpeta con el mismo formato que [Item.path] ("Trabajos / Yamaha"). */
     private fun folderPath(context: Context, folderId: String): String? = runCatching {
