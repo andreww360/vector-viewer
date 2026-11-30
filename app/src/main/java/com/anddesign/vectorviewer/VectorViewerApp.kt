@@ -8,6 +8,7 @@ import com.anddesign.vectorviewer.data.Repos
 class VectorViewerApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        CrashLog.install(this)
         Repos.init(this)
         OneDrive.init(this)
         NetworkShares.init(this)

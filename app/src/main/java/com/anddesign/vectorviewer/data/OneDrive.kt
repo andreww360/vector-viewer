@@ -199,12 +199,12 @@ object OneDrive {
      * dentro de esa carpeta y sus subcarpetas; sin él, en todo el OneDrive.
      */
     suspend fun search(context: Context, query: String, folderId: String? = null): List<Item> = withContext(Dispatchers.IO) {
-        if (folderId == null || folderId == "root") return@withContext searchAt(context, "$GRAPH/me/drive/root", query)
+        if (folderId == null || folderId == "root") return@withContext searchAt(context, "$GRAPH/me/drive/root", query).distinctBy { it.id }
         // Dentro de una carpeta: se listan todos sus archivos y subcarpetas (delta) y se compara el nombre
         // en la app, como el Explorador de Windows. La búsqueda de Microsoft no respeta la carpeta en
         // cuentas personales y además separa palabras ("150-600"), así que se usa solo como respaldo.
         runCatching { searchInTree(context, folderId, query) }.getOrNull()
-            ?: searchAt(context, "$GRAPH/me/drive/root", query)
+            ?: searchAt(context, "$GRAPH/me/drive/root", query).distinctBy { it.id }
     }
 
     private class Node(val id: String, val name: String, val isFolder: Boolean, val size: Long, val modified: Long, val parentId: String)
@@ -232,7 +232,10 @@ object OneDrive {
             }
             url = json.optString("@odata.nextLink").ifBlank { null }
         }
-        val t = Tree(System.currentTimeMillis(), nodes, folderPath(context, folderId) ?: "")
+        // Un mismo elemento puede venir varias veces en "delta": se conserva la última versión
+        val unique = LinkedHashMap<String, Node>()
+        nodes.forEach { unique[it.id] = it }
+        val t = Tree(System.currentTimeMillis(), unique.values.toList(), folderPath(context, folderId) ?: "")
         synchronized(trees) { trees[folderId] = t }
         return t
     }

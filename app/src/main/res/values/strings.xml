@@ -127,4 +127,8 @@
     <string name="net_scope_all">Todo el servidor</string>
     <string name="net_search_all_hint">Buscar en toda la carpeta de red…</string>
     <string name="net_searching">Buscando… %1$d elementos revisados</string>
+    <string name="crash_title">La app se cerró inesperadamente</string>
+    <string name="crash_body">Copia este detalle y envíalo para corregir el error:</string>
+    <string name="crash_copy">Copiar error</string>
+    <string name="crash_copied">Error copiado</string>
 </resources>

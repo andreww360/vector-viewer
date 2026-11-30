@@ -99,6 +99,32 @@ fun HomeScreen(
     val favoriteFolders by Repos.library.favoriteFolders.collectAsStateWithLifecycle()
     var renaming by remember { mutableStateOf<FavoriteFolder?>(null) }
     val networkServers by NetworkShares.servers.collectAsStateWithLifecycle()
+    var crash by remember { mutableStateOf(com.anddesign.vectorviewer.util.CrashLog.take(context)) }
+    crash?.let { text ->
+        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { crash = null },
+            title = { Text(stringResource(R.string.crash_title)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.crash_body))
+                    Text(
+                        text.lines().take(14).joinToString("\n"),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(text))
+                    Toast.makeText(context, R.string.crash_copied, Toast.LENGTH_SHORT).show()
+                    crash = null
+                }) { Text(stringResource(R.string.crash_copy)) }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { crash = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
     var addingNetwork by remember { mutableStateOf(false) }
     var editingNetwork by remember { mutableStateOf<NetworkShares.Server?>(null) }
     if (addingNetwork || editingNetwork != null) {

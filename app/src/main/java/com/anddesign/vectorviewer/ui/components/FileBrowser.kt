@@ -242,6 +242,8 @@ fun FileItemsView(
     footer: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    // Dos elementos con la misma clave cierran la app (Compose): se deja uno solo
+    val items = remember(items) { items.distinctBy { it.key } }
     when (prefs.mode) {
         ViewMode.LARGE_ICONS, ViewMode.MEDIUM_ICONS -> {
             val large = prefs.mode == ViewMode.LARGE_ICONS
