@@ -114,7 +114,7 @@ fun OneDriveScreen(folderId: String, title: String, onOpenFile: (String) -> Unit
     val result by produceState<Result<List<OneDrive.Item>>?>(null, current.id, query, reload, inFolder) {
         value = null
         val q = query.trim()
-        value = runCatching {
+        value = resultOf {
             if (q.length >= 2) {
                 delay(350) // espera a que termine de escribir
                 OneDrive.search(context, q, if (inFolder) current.id else null)
@@ -276,4 +276,13 @@ fun OneDriveScreen(folderId: String, title: String, onOpenFile: (String) -> Unit
             }
         }
     }
+}
+
+/** Como runCatching, pero deja pasar la cancelación (al escribir otra letra la búsqueda anterior se cancela). */
+private suspend inline fun <T> resultOf(crossinline block: suspend () -> T): Result<T> = try {
+    Result.success(block())
+} catch (e: kotlin.coroutines.cancellation.CancellationException) {
+    throw e
+} catch (e: Exception) {
+    Result.failure(e)
 }

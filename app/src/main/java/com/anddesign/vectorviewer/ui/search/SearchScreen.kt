@@ -145,11 +145,15 @@ fun SearchScreen(scopeUri: String?, scopeName: String?, onOpenFile: (String) -> 
         val q = query.trim()
         if (!inFolder && oneDriveAccount != null && q.length >= 2) {
             delay(400)
-            value = runCatching {
+            value = try {
                 OneDrive.search(context, q).filter { !it.isFolder }.map {
                     IndexedFile(it.fileUri, it.name, "OneDrive", it.path, it.modified, it.size)
                 }
-            }.getOrDefault(emptyList())
+            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                emptyList()
+            }
         }
     }
     val combined = results?.let { local ->

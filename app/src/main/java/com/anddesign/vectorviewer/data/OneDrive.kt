@@ -203,7 +203,9 @@ object OneDrive {
         // Dentro de una carpeta: se listan todos sus archivos y subcarpetas (delta) y se compara el nombre
         // en la app, como el Explorador de Windows. La búsqueda de Microsoft no respeta la carpeta en
         // cuentas personales y además separa palabras ("150-600"), así que se usa solo como respaldo.
-        runCatching { searchInTree(context, folderId, query) }.getOrNull()
+        try { searchInTree(context, folderId, query) }
+        catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e }
+        catch (e: Exception) { null }
             ?: searchAt(context, "$GRAPH/me/drive/root", query).distinctBy { it.id }
     }
 

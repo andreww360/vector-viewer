@@ -107,7 +107,7 @@ fun NetworkScreen(serverId: String, startPath: String, onOpenFile: (String) -> U
     val result by produceState<Result<List<NetworkShares.Entry>>?>(null, serverId, path, query, inFolder, reload) {
         value = null; progress = 0
         val q = query.trim()
-        value = runCatching {
+        value = resultOf {
             if (q.length >= 2) {
                 delay(350)
                 NetworkShares.search(serverId, if (inFolder) path else startPathRoot(), q) { n -> progress = n }
@@ -326,4 +326,13 @@ fun NetworkServerDialog(existing: NetworkShares.Server?, onDismiss: () -> Unit, 
             }
         },
     )
+}
+
+/** Como runCatching, pero deja pasar la cancelación (al escribir otra letra la búsqueda anterior se cancela). */
+private suspend inline fun <T> resultOf(crossinline block: suspend () -> T): Result<T> = try {
+    Result.success(block())
+} catch (e: kotlin.coroutines.cancellation.CancellationException) {
+    throw e
+} catch (e: Exception) {
+    Result.failure(e)
 }
