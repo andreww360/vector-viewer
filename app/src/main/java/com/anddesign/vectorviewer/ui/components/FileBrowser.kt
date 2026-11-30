@@ -222,7 +222,9 @@ private fun ItemIcon(item: BrowserItem, size: Dp) {
 
 @Composable
 private fun Thumb(item: BrowserItem, modifier: Modifier) {
-    if (item.thumbUrl != null) RemoteThumbnail(item.thumbUrl, modifier)
+    val oneDriveId = if (item.uri.startsWith("${com.anddesign.vectorviewer.data.OneDrive.SCHEME}://item/"))
+        com.anddesign.vectorviewer.data.OneDrive.itemIdFromUri(android.net.Uri.parse(item.uri)) else null
+    if (item.thumbUrl != null || oneDriveId != null) RemoteThumbnail(item.thumbUrl, modifier, oneDriveId)
     else DocThumbnail(item.uri, modifier, version = item.modified)
 }
 
@@ -418,14 +420,21 @@ private fun Cell(text: String, width: Dp, bold: Boolean = false, primary: Boolea
     )
 }
 
+private val resolvedUrls = java.util.concurrent.ConcurrentHashMap<String, String>()
+
 private val remoteThumbs = object : android.util.LruCache<String, android.graphics.Bitmap>(16 * 1024 * 1024) {
     override fun sizeOf(key: String, value: android.graphics.Bitmap): Int = value.byteCount
 }
 
 /** Miniatura generada por el servidor (OneDrive): no descarga el archivo completo. */
 @Composable
-fun RemoteThumbnail(url: String?, modifier: Modifier = Modifier) {
-    val bmp by androidx.compose.runtime.produceState(url?.let { remoteThumbs.get(it) }, url) {
+fun RemoteThumbnail(url0: String?, modifier: Modifier = Modifier, oneDriveId: String? = null) {
+    val context = LocalContext.current
+    val bmp by androidx.compose.runtime.produceState((url0 ?: oneDriveId?.let { resolvedUrls[it] })?.let { remoteThumbs.get(it) }, url0, oneDriveId) {
+        // si la búsqueda no trajo la miniatura, se pide a OneDrive solo cuando el elemento se ve
+        val url = url0 ?: oneDriveId?.let { id ->
+            resolvedUrls[id] ?: com.anddesign.vectorviewer.data.OneDrive.thumbnailUrl(context, id)?.also { resolvedUrls[id] = it }
+        }
         if (url != null && value == null) {
             value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching { java.net.URL(url).openStream().use { android.graphics.BitmapFactory.decodeStream(it) } }.getOrNull()

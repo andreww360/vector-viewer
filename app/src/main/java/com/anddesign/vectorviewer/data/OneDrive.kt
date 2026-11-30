@@ -48,6 +48,7 @@ object OneDrive {
         val modified: Long,
         val path: String,
         val thumbnailUrl: String?,
+        val parentId: String = "",
     ) {
         /** URI interno con el que el visor, los recientes y las miniaturas abren este archivo. */
         val fileUri: String
@@ -199,13 +200,37 @@ object OneDrive {
      */
     suspend fun search(context: Context, query: String, folderId: String? = null): List<Item> = withContext(Dispatchers.IO) {
         if (folderId == null || folderId == "root") return@withContext searchAt(context, "$GRAPH/me/drive/root", query)
-        // Búsqueda directa en la carpeta. En cuentas personales Microsoft suele responder
-        // "500 Error Calling Substrate Search"; entonces se busca en todo el OneDrive y se filtra por la ruta.
-        runCatching { searchAt(context, "$GRAPH/me/drive/items/$folderId", query) }.getOrNull()?.let { return@withContext it }
+        // En cuentas personales, buscar "dentro de una carpeta" devuelve resultados de todo el OneDrive
+        // o falla con "500 Error Calling Substrate Search". Por eso la app comprueba ella misma que cada
+        // resultado esté dentro de la carpeta (por ruta o subiendo por las carpetas padre).
+        val raw = runCatching { searchAt(context, "$GRAPH/me/drive/items/$folderId", query) }.getOrNull()
+            ?: searchAt(context, "$GRAPH/me/drive/root", query)
         val folderPath = folderPath(context, folderId)
-        searchAt(context, "$GRAPH/me/drive/root", query).filter { item ->
-            folderPath != null && (item.path == folderPath || item.path.startsWith("$folderPath / "))
+        val parents = HashMap<String, String>() // id de carpeta -> id de su carpeta padre
+        fun inside(item: Item): Boolean {
+            if (folderPath != null && item.path.isNotBlank()) return item.path == folderPath || item.path.startsWith("$folderPath / ")
+            var id = item.parentId
+            repeat(40) {
+                if (id.isBlank()) return false
+                if (id == folderId) return true
+                id = parents.getOrPut(id) {
+                    runCatching {
+                        JSONObject(get(context, "$GRAPH/me/drive/items/$id?\$select=id,parentReference"))
+                            .optJSONObject("parentReference")?.optString("id").orEmpty()
+                    }.getOrDefault("")
+                }
+            }
+            return false
         }
+        raw.filter { it.id != folderId && inside(it) }.distinctBy { it.id }
+    }
+
+    /** URL de la miniatura de un archivo (cuando la búsqueda no la entrega). */
+    suspend fun thumbnailUrl(context: Context, itemId: String): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            JSONObject(get(context, "$GRAPH/me/drive/items/$itemId/thumbnails?\$select=medium"))
+                .optJSONArray("value")?.optJSONObject(0)?.optJSONObject("medium")?.optString("url")?.ifBlank { null }
+        }.getOrNull()
     }
 
     /** Ruta de una carpeta con el mismo formato que [Item.path] ("Trabajos / Yamaha"). */
@@ -286,6 +311,7 @@ object OneDrive {
                     modified = runCatching { Instant.parse(o.optString("lastModifiedDateTime")).toEpochMilli() }.getOrDefault(0L),
                     path = parentPath,
                     thumbnailUrl = thumb?.ifBlank { null },
+                    parentId = o.optJSONObject("parentReference")?.optString("id").orEmpty(),
                 )
             )
         }
