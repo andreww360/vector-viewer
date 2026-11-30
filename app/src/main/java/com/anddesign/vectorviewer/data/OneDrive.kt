@@ -198,16 +198,45 @@ object OneDrive {
      * dentro de esa carpeta y sus subcarpetas; sin él, en todo el OneDrive.
      */
     suspend fun search(context: Context, query: String, folderId: String? = null): List<Item> = withContext(Dispatchers.IO) {
-        val q = enc(query.replace("'", "''"))
-        val base = if (folderId == null || folderId == "root") "$GRAPH/me/drive/root" else "$GRAPH/me/drive/items/$folderId"
-        val out = ArrayList<Item>()
-        var url: String? = "$base/search(q='$q')?\$top=200&\$select=$ITEM_FIELDS&\$expand=thumbnails(\$select=medium)"
-        while (url != null && out.size < 1000) {
-            val json = JSONObject(get(context, url))
-            parseItems(json, out)
-            url = json.optString("@odata.nextLink").ifBlank { null }
+        if (folderId == null || folderId == "root") return@withContext searchAt(context, "$GRAPH/me/drive/root", query)
+        // Búsqueda directa en la carpeta. En cuentas personales Microsoft suele responder
+        // "500 Error Calling Substrate Search"; entonces se busca en todo el OneDrive y se filtra por la ruta.
+        runCatching { searchAt(context, "$GRAPH/me/drive/items/$folderId", query) }.getOrNull()?.let { return@withContext it }
+        val folderPath = folderPath(context, folderId)
+        searchAt(context, "$GRAPH/me/drive/root", query).filter { item ->
+            folderPath != null && (item.path == folderPath || item.path.startsWith("$folderPath / "))
         }
-        out
+    }
+
+    /** Ruta de una carpeta con el mismo formato que [Item.path] ("Trabajos / Yamaha"). */
+    private fun folderPath(context: Context, folderId: String): String? = runCatching {
+        val o = JSONObject(get(context, "$GRAPH/me/drive/items/$folderId?\$select=name,parentReference"))
+        val parent = o.optJSONObject("parentReference")?.optString("path").orEmpty()
+            .substringAfter("root:", "").trim('/').replace("/", " / ")
+        listOf(parent, o.optString("name")).filter { it.isNotBlank() }.joinToString(" / ")
+    }.getOrNull()
+
+    private fun searchAt(context: Context, base: String, query: String): List<Item> {
+        fun run(q0: String): List<Item> {
+            val q = enc(q0.replace("'", "''"))
+            val out = ArrayList<Item>()
+            var url: String? = "$base/search(q='$q')?\$top=200&\$select=$ITEM_FIELDS&\$expand=thumbnails(\$select=medium)"
+            while (url != null && out.size < 1000) {
+                val json = JSONObject(get(context, url))
+                parseItems(json, out)
+                url = json.optString("@odata.nextLink").ifBlank { null }
+            }
+            return out
+        }
+        return try {
+            run(query)
+        } catch (e: IOException) {
+            // Algunos signos (guiones, barras, comillas) hacen fallar la búsqueda: se reintenta sin ellos
+            val simple = query.replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+            if (simple.isEmpty() || simple == query) throw e
+            val terms = simple.split(" ").map { it.lowercase() }
+            run(simple).filter { item -> val n = item.name.lowercase(); terms.all { n.contains(it) } || query.lowercase() in n }
+        }
     }
 
     /** Descarga un archivo a la caché (si no cambió desde la última vez, reutiliza la copia). */
