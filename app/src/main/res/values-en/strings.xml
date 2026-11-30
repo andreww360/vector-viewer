@@ -131,4 +131,7 @@
     <string name="crash_body">Copy these details and send them so the error can be fixed:</string>
     <string name="crash_copy">Copy error</string>
     <string name="crash_copied">Error copied</string>
+    <string name="catalog_building">Preparing the OneDrive catalog for instant search… %1$d items</string>
+    <string name="catalog_status">Catalog: %1$d items · updated %2$s</string>
+    <string name="catalog_updating">updating</string>
 </resources>

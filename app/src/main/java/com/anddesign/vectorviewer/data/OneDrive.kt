@@ -34,7 +34,7 @@ object OneDrive {
     const val REDIRECT_URI = "msauth://com.anddesign.vectorviewer/GsuwuLJpjKmNqUgj5pACvNxE2sI%3D"
     const val SCHEME = "onedrive"
     private const val AUTHORITY = "https://login.microsoftonline.com/common/oauth2/v2.0"
-    private const val GRAPH = "https://graph.microsoft.com/v1.0"
+    const val GRAPH = "https://graph.microsoft.com/v1.0"
     private const val SCOPES = "Files.Read User.Read offline_access openid profile"
     private const val ITEM_FIELDS = "id,name,size,folder,file,lastModifiedDateTime,parentReference"
 
@@ -138,6 +138,7 @@ object OneDrive {
     }
 
     fun signOut(context: Context) {
+        OneDriveCatalog.clear(context)
         prefs(context).edit().clear().apply()
         _account.value = null
         Repos.library.favoriteFolders.value
@@ -199,6 +200,8 @@ object OneDrive {
      * dentro de esa carpeta y sus subcarpetas; sin él, en todo el OneDrive.
      */
     suspend fun search(context: Context, query: String, folderId: String? = null): List<Item> = withContext(Dispatchers.IO) {
+        // Catálogo guardado en el teléfono: instantáneo y exacto
+        OneDriveCatalog.search(query, folderId)?.let { return@withContext it }
         if (folderId == null || folderId == "root") return@withContext searchAt(context, "$GRAPH/me/drive/root", query).distinctBy { it.id }
         // Dentro de una carpeta: se listan todos sus archivos y subcarpetas (delta) y se compara el nombre
         // en la app, como el Explorador de Windows. La búsqueda de Microsoft no respeta la carpeta en
@@ -361,6 +364,9 @@ object OneDrive {
     // ---------- Utilidades ----------
 
     fun itemIdFromUri(uri: Uri): String? = if (uri.scheme == SCHEME) uri.pathSegments.firstOrNull() else null
+
+    /** GET autenticado a Microsoft Graph (para el catálogo). */
+    fun getJson(context: Context, url: String): String = get(context, url)
 
     private fun get(context: Context, url: String): String {
         val conn = URL(url).openConnection() as HttpURLConnection

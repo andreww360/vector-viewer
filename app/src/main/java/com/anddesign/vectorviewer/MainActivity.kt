@@ -64,6 +64,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Al volver a la app se actualiza el catálogo de OneDrive (si pasaron más de 10 minutos). */
+    override fun onStart() {
+        super.onStart()
+        com.anddesign.vectorviewer.data.OneDriveCatalog.ensureFresh(this)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleIntent(intent)

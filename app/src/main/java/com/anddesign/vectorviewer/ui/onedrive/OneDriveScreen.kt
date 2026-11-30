@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anddesign.vectorviewer.R
 import com.anddesign.vectorviewer.data.OneDrive
+import com.anddesign.vectorviewer.data.OneDriveCatalog
 import com.anddesign.vectorviewer.data.Repos
 import com.anddesign.vectorviewer.format.VectorFormat
 import com.anddesign.vectorviewer.ui.components.BrowserItem
@@ -102,6 +103,8 @@ fun OneDriveScreen(folderId: String, title: String, onOpenFile: (String) -> Unit
     var moreMenu by remember { mutableStateOf(false) }
     val (prefs, setPrefs) = rememberViewPrefs("onedrive", ViewPrefs(ViewMode.LARGE_ICONS, SortKey.NAME, true))
     val atRoot = current.id == "root"
+    val catalog by OneDriveCatalog.status.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(Unit) { OneDriveCatalog.ensureFresh(context) }
     val account by OneDrive.account.collectAsStateWithLifecycle()
     val favorites by Repos.library.favoriteFolders.collectAsStateWithLifecycle()
     val folderUri = "${OneDrive.SCHEME}://folder/${current.id}"
@@ -111,13 +114,13 @@ fun OneDriveScreen(folderId: String, title: String, onOpenFile: (String) -> Unit
     val removedMsg = stringResource(R.string.folder_fav_removed)
 
     // Estado: null = cargando
-    val result by produceState<Result<List<OneDrive.Item>>?>(null, current.id, query, reload, inFolder) {
+    val result by produceState<Result<List<OneDrive.Item>>?>(null, current.id, query, reload, inFolder, catalog.ready) {
         value = null
         val q = query.trim()
         value = resultOf {
             if (q.length >= 2) {
                 delay(350) // espera a que termine de escribir
-                OneDrive.search(context, q, if (inFolder) current.id else null)
+                OneDrive.search(context, q, if (inFolder && !atRoot) current.id else null)
             } else {
                 OneDrive.children(context, current.id)
             }
@@ -220,6 +223,27 @@ fun OneDriveScreen(folderId: String, title: String, onOpenFile: (String) -> Unit
                         label = { Text(stringResource(R.string.scope_all_onedrive), maxLines = 1) },
                     )
                 }
+            }
+
+            // Estado del catálogo de búsqueda
+            if (catalog.syncing && !catalog.ready) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text(
+                        stringResource(R.string.catalog_building, catalog.count),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            } else if (query.isNotBlank() && catalog.ready) {
+                Text(
+                    stringResource(
+                        R.string.catalog_status, catalog.count,
+                        android.text.format.DateUtils.getRelativeTimeSpanString(catalog.updatedAt).toString(),
+                    ) + if (catalog.syncing) " · " + stringResource(R.string.catalog_updating) else "",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                )
             }
 
             val r = result
