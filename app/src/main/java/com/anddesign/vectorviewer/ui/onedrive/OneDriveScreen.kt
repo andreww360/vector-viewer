@@ -66,7 +66,20 @@ import com.anddesign.vectorviewer.R
 import com.anddesign.vectorviewer.data.OneDrive
 import com.anddesign.vectorviewer.data.Repos
 import com.anddesign.vectorviewer.format.VectorFormat
-import com.anddesign.vectorviewer.ui.components.FormatBadge
+import com.anddesign.vectorviewer.ui.components.BrowserItem
+import com.anddesign.vectorviewer.ui.components.FileItemsView
+import com.anddesign.vectorviewer.ui.components.SortKey
+import com.anddesign.vectorviewer.ui.components.ViewMode
+import com.anddesign.vectorviewer.ui.components.ViewPrefs
+import com.anddesign.vectorviewer.ui.components.ViewSortActions
+import com.anddesign.vectorviewer.ui.components.rememberViewPrefs
+import com.anddesign.vectorviewer.ui.components.sortItems
+import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.TravelExplore
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import com.anddesign.vectorviewer.ui.theme.Accent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -75,16 +88,20 @@ import java.net.URL
 
 private data class Crumb(val id: String, val name: String)
 
-/** OneDrive dentro de la app: carpetas, miniaturas, búsqueda en todo el OneDrive y carpetas favoritas. */
+/** OneDrive dentro de la app: carpetas, favoritas, búsqueda en la carpeta o en todo OneDrive, vistas y orden como en Windows. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun OneDriveScreen(folderId: String, title: String, onOpenFile: (String) -> Unit, onBack: () -> Unit) {
+fun OneDriveScreen(folderId: String, title: String, onOpenFile: (String) -> Unit, onOpenSearch: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val rootName = stringResource(R.string.onedrive_root)
     val stack = remember(folderId) { mutableStateListOf(Crumb(folderId, title.ifBlank { rootName })) }
     val current = stack.last()
     var query by rememberSaveable { mutableStateOf("") }
     var reload by remember { mutableStateOf(0) }
+    var inFolder by rememberSaveable { mutableStateOf(true) }
+    var moreMenu by remember { mutableStateOf(false) }
+    val (prefs, setPrefs) = rememberViewPrefs("onedrive", ViewPrefs(ViewMode.LARGE_ICONS, SortKey.NAME, true))
+    val atRoot = current.id == "root"
     val account by OneDrive.account.collectAsStateWithLifecycle()
     val favorites by Repos.library.favoriteFolders.collectAsStateWithLifecycle()
     val folderUri = "${OneDrive.SCHEME}://folder/${current.id}"
@@ -94,13 +111,13 @@ fun OneDriveScreen(folderId: String, title: String, onOpenFile: (String) -> Unit
     val removedMsg = stringResource(R.string.folder_fav_removed)
 
     // Estado: null = cargando
-    val result by produceState<Result<List<OneDrive.Item>>?>(null, current.id, query, reload) {
+    val result by produceState<Result<List<OneDrive.Item>>?>(null, current.id, query, reload, inFolder) {
         value = null
         val q = query.trim()
         value = runCatching {
             if (q.length >= 2) {
                 delay(350) // espera a que termine de escribir
-                OneDrive.search(context, q)
+                OneDrive.search(context, q, if (inFolder) current.id else null)
             } else {
                 OneDrive.children(context, current.id)
             }
@@ -143,11 +160,24 @@ fun OneDriveScreen(folderId: String, title: String, onOpenFile: (String) -> Unit
                             tint = if (isFavorite) Accent else LocalContentColor.current,
                         )
                     }
-                    IconButton(onClick = {
-                        OneDrive.signOut(context)
-                        onBack()
-                    }) {
-                        Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = stringResource(R.string.onedrive_sign_out))
+                    ViewSortActions(
+                        prefs, setPrefs,
+                        if (query.isNotBlank()) SortKey.entries else listOf(SortKey.NAME, SortKey.MODIFIED, SortKey.TYPE, SortKey.SIZE),
+                    )
+                    Box {
+                        IconButton(onClick = { moreMenu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = null) }
+                        DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.search_all)) },
+                                leadingIcon = { Icon(Icons.Outlined.TravelExplore, contentDescription = null) },
+                                onClick = { moreMenu = false; onOpenSearch() },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.onedrive_sign_out)) },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null) },
+                                onClick = { moreMenu = false; OneDrive.signOut(context); onBack() },
+                            )
+                        }
                     }
                 },
             )
@@ -164,9 +194,33 @@ fun OneDriveScreen(folderId: String, title: String, onOpenFile: (String) -> Unit
                         IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.clear)) }
                     }
                 },
-                placeholder = { Text(stringResource(R.string.onedrive_search_hint)) },
+                placeholder = {
+                    Text(
+                        if (inFolder && !atRoot) stringResource(R.string.search_in_folder, current.name) else stringResource(R.string.onedrive_search_hint),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             )
+
+            // Alcance de la búsqueda: esta carpeta (con subcarpetas) o todo el OneDrive
+            if (!atRoot) {
+                Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = inFolder,
+                        onClick = { inFolder = true },
+                        leadingIcon = { Icon(Icons.Outlined.Folder, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        label = { Text(stringResource(R.string.scope_this_folder, current.name), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    FilterChip(
+                        selected = !inFolder,
+                        onClick = { inFolder = false },
+                        leadingIcon = { Icon(Icons.Outlined.Cloud, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        label = { Text(stringResource(R.string.scope_all_onedrive), maxLines = 1) },
+                    )
+                }
+            }
 
             val r = result
             val items = r?.getOrNull()
@@ -192,85 +246,34 @@ fun OneDriveScreen(folderId: String, title: String, onOpenFile: (String) -> Unit
                     )
                 }
                 else -> {
-                    val sorted = items.sortedWith(compareByDescending<OneDrive.Item> { it.isFolder }.thenBy { it.name.lowercase() })
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(150.dp),
-                        contentPadding = PaddingValues(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        items(sorted, key = { it.id }) { item ->
-                            ItemCard(item, showPath = query.isNotBlank()) {
-                                if (item.isFolder) {
-                                    query = ""
-                                    stack.add(Crumb(item.id, item.name))
-                                } else {
-                                    onOpenFile(item.fileUri)
-                                }
-                            }
-                        }
-                    }
+                    val searching = query.trim().length >= 2
+                    val byId = items.associateBy { it.id }
+                    val list = sortItems(
+                        items.map {
+                            BrowserItem(
+                                it.id, it.name, it.isFolder, if (it.isFolder) it.folderUri else it.fileUri, it.modified,
+                                if (it.isFolder) -1L else it.size,
+                                if (searching) listOf("OneDrive", it.path).filter { p -> p.isNotBlank() }.joinToString(" / ") else "",
+                                thumbUrl = it.thumbnailUrl,
+                            )
+                        },
+                        if (!searching && (prefs.sort == SortKey.RELEVANCE || prefs.sort == SortKey.LOCATION)) prefs.copy(sort = SortKey.NAME) else prefs,
+                    )
+                    FileItemsView(
+                        items = list,
+                        prefs = prefs,
+                        onPrefsChange = setPrefs,
+                        showLocation = searching,
+                        onClick = { b ->
+                            val item = byId[b.key]
+                            if (item != null && item.isFolder) {
+                                query = ""
+                                stack.add(Crumb(item.id, item.name))
+                            } else if (item != null) onOpenFile(item.fileUri)
+                        },
+                    )
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ItemCard(item: OneDrive.Item, showPath: Boolean, onClick: () -> Unit) {
-    Card(onClick = onClick) {
-        Column(Modifier.padding(8.dp)) {
-            Box(
-                Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(8.dp))
-                    .background(if (item.isFolder) Color.Transparent else Color(0xFFF1F1F1)),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (item.isFolder) {
-                    Icon(Icons.Outlined.Folder, contentDescription = null, tint = Accent, modifier = Modifier.size(56.dp))
-                } else {
-                    RemoteThumbnail(item.thumbnailUrl)
-                }
-            }
-            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (!item.isFolder) FormatBadge(VectorFormat.fromExtension(item.name).badge, Modifier.padding(end = 6.dp))
-                Text(item.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
-            }
-            val sub = when {
-                showPath && item.path.isNotBlank() -> item.path
-                item.modified > 0 -> DateUtils.getRelativeTimeSpanString(item.modified).toString()
-                else -> ""
-            }
-            if (sub.isNotEmpty()) {
-                Text(
-                    sub,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
-
-private val thumbCache = object : LruCache<String, Bitmap>(12 * 1024 * 1024) {
-    override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
-}
-
-/** Miniatura generada por OneDrive (no descarga el archivo completo). */
-@Composable
-private fun RemoteThumbnail(url: String?) {
-    val bmp by produceState<Bitmap?>(url?.let { thumbCache.get(it) }, url) {
-        if (url != null && value == null) {
-            value = withContext(Dispatchers.IO) {
-                runCatching { URL(url).openStream().use { BitmapFactory.decodeStream(it) } }.getOrNull()
-            }?.also { thumbCache.put(url, it) }
-        }
-    }
-    val b = bmp
-    if (b != null) {
-        Image(b.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(4.dp))
-    } else {
-        Icon(Icons.Outlined.Draw, contentDescription = null, tint = Color(0xFFBDBDBD), modifier = Modifier.size(28.dp))
     }
 }

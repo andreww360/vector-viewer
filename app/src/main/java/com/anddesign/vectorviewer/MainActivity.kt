@@ -127,6 +127,7 @@ private fun AppRoot(nav: AppNavViewModel) {
             folderId = screen.folderId,
             title = screen.name,
             onOpenFile = { nav.push(Screen.Viewer(it)) },
+            onOpenSearch = { nav.push(Screen.Search()) },
             onBack = { nav.pop() },
         )
         is Screen.Folder -> FolderScreen(

@@ -103,4 +103,5 @@
     <string name="scope_everywhere">All folders</string>
     <string name="scanning_folder">Searching “%1$s”… %2$d files</string>
     <string name="folder_scope_status">%1$d files in “%2$s” and its subfolders</string>
+    <string name="scope_all_onedrive">All of OneDrive</string>
 </resources>

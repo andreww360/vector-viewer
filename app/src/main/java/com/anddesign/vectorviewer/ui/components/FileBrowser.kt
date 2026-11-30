@@ -31,6 +31,10 @@ import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Draw
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Sort
 import androidx.compose.material.icons.outlined.ViewAgenda
@@ -97,6 +101,8 @@ data class BrowserItem(
     val modified: Long,
     val size: Long,
     val location: String = "",
+    /** Miniatura remota (OneDrive); si es null se genera localmente. */
+    val thumbUrl: String? = null,
 ) {
     val badge: String get() = VectorFormat.fromExtension(name).badge
 }
@@ -211,7 +217,13 @@ private fun ItemIcon(item: BrowserItem, size: Dp) {
         Box(Modifier.size(size), contentAlignment = Alignment.Center) {
             Icon(Icons.Outlined.Folder, contentDescription = null, tint = Accent, modifier = Modifier.size(size * 0.8f))
         }
-    } else DocThumbnail(item.uri, Modifier.size(size), version = item.modified)
+    } else Thumb(item, Modifier.size(size))
+}
+
+@Composable
+private fun Thumb(item: BrowserItem, modifier: Modifier) {
+    if (item.thumbUrl != null) RemoteThumbnail(item.thumbUrl, modifier)
+    else DocThumbnail(item.uri, modifier, version = item.modified)
 }
 
 /**
@@ -244,7 +256,7 @@ fun FileItemsView(
                                 Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
                                     Icon(Icons.Outlined.Folder, contentDescription = null, tint = Accent, modifier = Modifier.size(if (large) 64.dp else 44.dp))
                                 }
-                            } else DocThumbnail(e.uri, Modifier.fillMaxWidth().aspectRatio(1f), version = e.modified)
+                            } else Thumb(e, Modifier.fillMaxWidth().aspectRatio(1f))
                             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (!e.isDir && large) FormatBadge(e.badge, Modifier.padding(end = 6.dp))
                                 Text(e.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
@@ -404,4 +416,33 @@ private fun Cell(text: String, width: Dp, bold: Boolean = false, primary: Boolea
         fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
         color = if (primary) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
     )
+}
+
+private val remoteThumbs = object : android.util.LruCache<String, android.graphics.Bitmap>(16 * 1024 * 1024) {
+    override fun sizeOf(key: String, value: android.graphics.Bitmap): Int = value.byteCount
+}
+
+/** Miniatura generada por el servidor (OneDrive): no descarga el archivo completo. */
+@Composable
+fun RemoteThumbnail(url: String?, modifier: Modifier = Modifier) {
+    val bmp by androidx.compose.runtime.produceState(url?.let { remoteThumbs.get(it) }, url) {
+        if (url != null && value == null) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { java.net.URL(url).openStream().use { android.graphics.BitmapFactory.decodeStream(it) } }.getOrNull()
+            }?.also { remoteThumbs.put(url, it) }
+        }
+    }
+    Box(
+        modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).background(androidx.compose.ui.graphics.Color(0xFFF1F1F1)),
+        contentAlignment = Alignment.Center,
+    ) {
+        val b = bmp
+        if (b != null) {
+            androidx.compose.foundation.Image(
+                b.asImageBitmap(), contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().padding(4.dp),
+            )
+        } else Icon(Icons.Outlined.Draw, contentDescription = null, tint = androidx.compose.ui.graphics.Color(0xFFBDBDBD), modifier = Modifier.size(28.dp))
+    }
 }

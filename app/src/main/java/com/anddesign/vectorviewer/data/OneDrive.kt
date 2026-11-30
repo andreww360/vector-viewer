@@ -193,13 +193,21 @@ object OneDrive {
         out
     }
 
-    /** Búsqueda en todo el OneDrive del usuario (nombre y contenido indexado por Microsoft). */
-    suspend fun search(context: Context, query: String): List<Item> = withContext(Dispatchers.IO) {
+    /**
+     * Búsqueda en OneDrive (nombre y contenido indexado por Microsoft). Con [folderId] busca solo
+     * dentro de esa carpeta y sus subcarpetas; sin él, en todo el OneDrive.
+     */
+    suspend fun search(context: Context, query: String, folderId: String? = null): List<Item> = withContext(Dispatchers.IO) {
         val q = enc(query.replace("'", "''"))
-        val json = JSONObject(
-            get(context, "$GRAPH/me/drive/root/search(q='$q')?\$top=200&\$select=$ITEM_FIELDS&\$expand=thumbnails(\$select=medium)")
-        )
-        ArrayList<Item>().also { parseItems(json, it) }
+        val base = if (folderId == null || folderId == "root") "$GRAPH/me/drive/root" else "$GRAPH/me/drive/items/$folderId"
+        val out = ArrayList<Item>()
+        var url: String? = "$base/search(q='$q')?\$top=200&\$select=$ITEM_FIELDS&\$expand=thumbnails(\$select=medium)"
+        while (url != null && out.size < 1000) {
+            val json = JSONObject(get(context, url))
+            parseItems(json, out)
+            url = json.optString("@odata.nextLink").ifBlank { null }
+        }
+        out
     }
 
     /** Descarga un archivo a la caché (si no cambió desde la última vez, reutiliza la copia). */
