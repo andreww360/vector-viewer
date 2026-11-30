@@ -104,4 +104,27 @@
     <string name="scanning_folder">Searching “%1$s”… %2$d files</string>
     <string name="folder_scope_status">%1$d files in “%2$s” and its subfolders</string>
     <string name="scope_all_onedrive">All of OneDrive</string>
+    <string name="src_network">Network folder</string>
+    <string name="src_network_sub">PC, NAS or server (SMB)</string>
+    <string name="network_folders">Network folders</string>
+    <string name="net_add">Add network folder</string>
+    <string name="net_edit">Edit connection</string>
+    <string name="net_remove">Remove</string>
+    <string name="net_location">Network path</string>
+    <string name="net_location_help">Like in Windows: \\\\IP-or-name\\SharedFolder (smb:// also works)</string>
+    <string name="net_name">Name (optional)</string>
+    <string name="net_guest">Sign in as guest (no user)</string>
+    <string name="net_user">User</string>
+    <string name="net_user_help">The user of that computer. With a Microsoft account: your email</string>
+    <string name="net_password">Password</string>
+    <string name="net_password_keep">Leave empty to keep the saved one</string>
+    <string name="net_domain">Domain (optional)</string>
+    <string name="net_test">Test</string>
+    <string name="net_save">Save</string>
+    <string name="net_test_ok">Connection OK</string>
+    <string name="net_bad_location">Type the path with the computer and the shared folder, e.g. \\\\192.168.1.10\\Designs</string>
+    <string name="net_error">Could not connect to the network folder</string>
+    <string name="net_scope_all">Whole server</string>
+    <string name="net_search_all_hint">Search the whole network folder…</string>
+    <string name="net_searching">Searching… %1$d items checked</string>
 </resources>

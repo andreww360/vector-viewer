@@ -48,6 +48,11 @@ object ThumbnailCache {
                 if (id == null || !OneDrive.cachedFileExists(context, id, mod)) return@withContext null
             }
 
+            // Red local: miniaturas solo de archivos de hasta 25 MB (se descargan para dibujarlas)
+            if (parsed.scheme == com.anddesign.vectorviewer.data.NetworkShares.SCHEME &&
+                (parsed.getQueryParameter("size")?.toLongOrNull() ?: 0L) > 25L * 1024 * 1024
+            ) return@withContext null
+
             gate.withPermit {
                 val bmp = runCatching {
                     val loaded = DocumentLoader.load(context, Uri.parse(uri), MAX_BYTES_FOR_THUMB)

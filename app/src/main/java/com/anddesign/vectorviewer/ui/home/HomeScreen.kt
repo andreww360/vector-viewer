@@ -69,6 +69,12 @@ import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anddesign.vectorviewer.R
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
+import com.anddesign.vectorviewer.data.NetworkShares
+import com.anddesign.vectorviewer.ui.network.NetworkServerDialog
+import androidx.compose.material.icons.outlined.Lan
 import com.anddesign.vectorviewer.data.RecentFile
 import com.anddesign.vectorviewer.data.Repos
 import com.anddesign.vectorviewer.data.SavedFolder
@@ -85,12 +91,23 @@ fun HomeScreen(
     onOpenFolder: (String, String) -> Unit,
     onOpenSearch: () -> Unit,
     onOpenOneDrive: () -> Unit,
+    onOpenNetwork: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val recents by Repos.library.recents.collectAsStateWithLifecycle()
     val folders by Repos.library.folders.collectAsStateWithLifecycle()
     val favoriteFolders by Repos.library.favoriteFolders.collectAsStateWithLifecycle()
     var renaming by remember { mutableStateOf<FavoriteFolder?>(null) }
+    val networkServers by NetworkShares.servers.collectAsStateWithLifecycle()
+    var addingNetwork by remember { mutableStateOf(false) }
+    var editingNetwork by remember { mutableStateOf<NetworkShares.Server?>(null) }
+    if (addingNetwork || editingNetwork != null) {
+        NetworkServerDialog(
+            existing = editingNetwork,
+            onDismiss = { addingNetwork = false; editingNetwork = null },
+            onSaved = { saved -> val isNew = addingNetwork; addingNetwork = false; editingNetwork = null; if (isNew) onOpenNetwork(saved.id) },
+        )
+    }
 
     // Mantiene el índice de búsqueda global al día en segundo plano
     LaunchedEffect(folders) { if (folders.isNotEmpty()) FileIndex.ensureFresh(context) }
@@ -166,11 +183,24 @@ fun HomeScreen(
                             openTree.launch(null)
                         }
                     }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SourceCard(Icons.Outlined.Lan, R.string.src_network, R.string.src_network_sub, Modifier.weight(1f)) {
+                            addingNetwork = true
+                        }
+                        Spacer(Modifier.weight(1f))
+                    }
                     Text(
                         stringResource(R.string.other_providers),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+            }
+
+            if (networkServers.isNotEmpty()) {
+                item { SectionTitle(R.string.network_folders) }
+                items(networkServers, key = { "net:" + it.id }) { srv ->
+                    NetworkRow(srv, onClick = { onOpenNetwork(srv.id) }, onEdit = { editingNetwork = srv }, onRemove = { NetworkShares.remove(srv.id) })
                 }
             }
 
@@ -385,4 +415,25 @@ private fun openPlayStore(context: Context, pkg: String) {
     } catch (e: ActivityNotFoundException) {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg")))
     }
+}
+
+@Composable
+private fun NetworkRow(server: NetworkShares.Server, onClick: () -> Unit, onEdit: () -> Unit, onRemove: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    androidx.compose.material3.ListItem(
+        modifier = Modifier.clickable(onClick = onClick),
+        colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+        leadingContent = { Icon(Icons.Outlined.Lan, contentDescription = null, tint = Accent) },
+        headlineContent = { Text(server.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        supportingContent = { Text(server.unc, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall) },
+        trailingContent = {
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = null) }
+                androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    androidx.compose.material3.DropdownMenuItem(text = { Text(stringResource(R.string.net_edit)) }, onClick = { menu = false; onEdit() })
+                    androidx.compose.material3.DropdownMenuItem(text = { Text(stringResource(R.string.net_remove)) }, onClick = { menu = false; onRemove() })
+                }
+            }
+        },
+    )
 }

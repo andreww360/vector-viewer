@@ -16,6 +16,8 @@ import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.lifecycleScope
 import com.anddesign.vectorviewer.data.OneDrive
+import com.anddesign.vectorviewer.data.NetworkShares
+import com.anddesign.vectorviewer.ui.network.NetworkScreen
 import com.anddesign.vectorviewer.ui.folder.FolderScreen
 import com.anddesign.vectorviewer.ui.onedrive.OneDriveScreen
 import kotlinx.coroutines.launch
@@ -31,6 +33,7 @@ sealed interface Screen {
     data class Viewer(val uri: String) : Screen
     data class Folder(val treeUri: String, val name: String) : Screen
     data class OneDriveFolder(val folderId: String, val name: String) : Screen
+    data class Network(val serverId: String, val path: String) : Screen
 }
 
 /** Navegación simple por pila; sobrevive a la rotación. */
@@ -97,7 +100,9 @@ private fun AppRoot(nav: AppNavViewModel) {
     val screen = nav.stack.last()
 
     fun openFolder(uri: String, name: String) {
-        if (uri.startsWith("${OneDrive.SCHEME}://folder/")) {
+        if (uri.startsWith("${NetworkShares.SCHEME}://folder/")) {
+            NetworkShares.parse(Uri.parse(uri))?.let { (id, path) -> nav.push(Screen.Network(id, path)) }
+        } else if (uri.startsWith("${OneDrive.SCHEME}://folder/")) {
             nav.push(Screen.OneDriveFolder(uri.substringAfter("://folder/"), name.substringAfterLast(" / ")))
         } else {
             nav.push(Screen.Folder(uri, name))
@@ -115,6 +120,7 @@ private fun AppRoot(nav: AppNavViewModel) {
             onOpenFolder = { uri, name -> openFolder(uri, name) },
             onOpenSearch = { nav.push(Screen.Search()) },
             onOpenOneDrive = { openOneDrive() },
+            onOpenNetwork = { id -> nav.push(Screen.Network(id, "")) },
         )
         is Screen.Search -> SearchScreen(
             scopeUri = screen.scopeUri,
@@ -126,6 +132,13 @@ private fun AppRoot(nav: AppNavViewModel) {
         is Screen.OneDriveFolder -> OneDriveScreen(
             folderId = screen.folderId,
             title = screen.name,
+            onOpenFile = { nav.push(Screen.Viewer(it)) },
+            onOpenSearch = { nav.push(Screen.Search()) },
+            onBack = { nav.pop() },
+        )
+        is Screen.Network -> NetworkScreen(
+            serverId = screen.serverId,
+            startPath = screen.path,
             onOpenFile = { nav.push(Screen.Viewer(it)) },
             onOpenSearch = { nav.push(Screen.Search()) },
             onBack = { nav.pop() },

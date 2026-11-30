@@ -104,4 +104,27 @@
     <string name="scanning_folder">Buscando en «%1$s»… %2$d archivos</string>
     <string name="folder_scope_status">%1$d archivos en «%2$s» y sus subcarpetas</string>
     <string name="scope_all_onedrive">Todo OneDrive</string>
+    <string name="src_network">Carpeta de red</string>
+    <string name="src_network_sub">PC, NAS o servidor (SMB)</string>
+    <string name="network_folders">Carpetas de red</string>
+    <string name="net_add">Agregar carpeta de red</string>
+    <string name="net_edit">Editar conexión</string>
+    <string name="net_remove">Quitar</string>
+    <string name="net_location">Ruta de red</string>
+    <string name="net_location_help">Como en Windows: \\\\IP-o-nombre\\CarpetaCompartida (también sirve smb://)</string>
+    <string name="net_name">Nombre (opcional)</string>
+    <string name="net_guest">Entrar como invitado (sin usuario)</string>
+    <string name="net_user">Usuario</string>
+    <string name="net_user_help">El usuario de ese computador. Con cuenta Microsoft: tu correo</string>
+    <string name="net_password">Contraseña</string>
+    <string name="net_password_keep">Dejar vacío para conservar la guardada</string>
+    <string name="net_domain">Dominio (opcional)</string>
+    <string name="net_test">Probar</string>
+    <string name="net_save">Guardar</string>
+    <string name="net_test_ok">Conexión correcta</string>
+    <string name="net_bad_location">Escribe la ruta con el equipo y la carpeta compartida, por ejemplo \\\\192.168.1.10\\Diseños</string>
+    <string name="net_error">No se pudo conectar con la carpeta de red</string>
+    <string name="net_scope_all">Todo el servidor</string>
+    <string name="net_search_all_hint">Buscar en toda la carpeta de red…</string>
+    <string name="net_searching">Buscando… %1$d elementos revisados</string>
 </resources>

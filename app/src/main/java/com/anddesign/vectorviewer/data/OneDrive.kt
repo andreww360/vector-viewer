@@ -200,29 +200,65 @@ object OneDrive {
      */
     suspend fun search(context: Context, query: String, folderId: String? = null): List<Item> = withContext(Dispatchers.IO) {
         if (folderId == null || folderId == "root") return@withContext searchAt(context, "$GRAPH/me/drive/root", query)
-        // En cuentas personales, buscar "dentro de una carpeta" devuelve resultados de todo el OneDrive
-        // o falla con "500 Error Calling Substrate Search". Por eso la app comprueba ella misma que cada
-        // resultado esté dentro de la carpeta (por ruta o subiendo por las carpetas padre).
-        val raw = runCatching { searchAt(context, "$GRAPH/me/drive/items/$folderId", query) }.getOrNull()
+        // Dentro de una carpeta: se listan todos sus archivos y subcarpetas (delta) y se compara el nombre
+        // en la app, como el Explorador de Windows. La búsqueda de Microsoft no respeta la carpeta en
+        // cuentas personales y además separa palabras ("150-600"), así que se usa solo como respaldo.
+        runCatching { searchInTree(context, folderId, query) }.getOrNull()
             ?: searchAt(context, "$GRAPH/me/drive/root", query)
-        val folderPath = folderPath(context, folderId)
-        val parents = HashMap<String, String>() // id de carpeta -> id de su carpeta padre
-        fun inside(item: Item): Boolean {
-            if (folderPath != null && item.path.isNotBlank()) return item.path == folderPath || item.path.startsWith("$folderPath / ")
-            var id = item.parentId
-            repeat(40) {
-                if (id.isBlank()) return false
-                if (id == folderId) return true
-                id = parents.getOrPut(id) {
-                    runCatching {
-                        JSONObject(get(context, "$GRAPH/me/drive/items/$id?\$select=id,parentReference"))
-                            .optJSONObject("parentReference")?.optString("id").orEmpty()
-                    }.getOrDefault("")
-                }
+    }
+
+    private class Node(val id: String, val name: String, val isFolder: Boolean, val size: Long, val modified: Long, val parentId: String)
+    private class Tree(val at: Long, val nodes: List<Node>, val rootPath: String)
+    private val trees = HashMap<String, Tree>()
+
+    /** Todo el contenido de una carpeta (con subcarpetas), guardado 5 minutos. */
+    private fun tree(context: Context, folderId: String): Tree {
+        synchronized(trees) { trees[folderId]?.takeIf { System.currentTimeMillis() - it.at < 5 * 60_000 }?.let { return it } }
+        val nodes = ArrayList<Node>()
+        var url: String? = "$GRAPH/me/drive/items/$folderId/delta?\$select=id,name,size,folder,file,lastModifiedDateTime,parentReference,deleted"
+        while (url != null && nodes.size < 200_000) {
+            val json = JSONObject(get(context, url))
+            val arr = json.optJSONArray("value")
+            if (arr != null) for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                if (o.has("deleted")) continue
+                nodes.add(
+                    Node(
+                        o.getString("id"), o.optString("name"), o.has("folder"), o.optLong("size", -1),
+                        runCatching { Instant.parse(o.optString("lastModifiedDateTime")).toEpochMilli() }.getOrDefault(0L),
+                        o.optJSONObject("parentReference")?.optString("id").orEmpty(),
+                    )
+                )
             }
-            return false
+            url = json.optString("@odata.nextLink").ifBlank { null }
         }
-        raw.filter { it.id != folderId && inside(it) }.distinctBy { it.id }
+        val t = Tree(System.currentTimeMillis(), nodes, folderPath(context, folderId) ?: "")
+        synchronized(trees) { trees[folderId] = t }
+        return t
+    }
+
+    private fun normalize(s: String) =
+        java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
+
+    private fun searchInTree(context: Context, folderId: String, query: String): List<Item> {
+        val t = tree(context, folderId)
+        val terms = normalize(query).split(Regex("\\s+")).filter { it.isNotBlank() }
+        val byId = t.nodes.associateBy { it.id }
+        val pathCache = HashMap<String, String>()
+        fun pathOf(parentId: String): String {
+            if (parentId == folderId || parentId.isBlank()) return t.rootPath
+            pathCache[parentId]?.let { return it }
+            val n = byId[parentId] ?: return t.rootPath
+            val p = listOf(pathOf(n.parentId), n.name).filter { it.isNotBlank() }.joinToString(" / ")
+            pathCache[parentId] = p
+            return p
+        }
+        return t.nodes.asSequence()
+            .filter { it.id != folderId && (it.isFolder || VectorFormat.isSupportedName(it.name)) }
+            .filter { n -> val k = normalize(n.name); terms.all { k.contains(it) } }
+            .take(2000)
+            .map { n -> Item(n.id, n.name, n.isFolder, n.size, n.modified, pathOf(n.parentId), null, n.parentId) }
+            .toList()
     }
 
     /** URL de la miniatura de un archivo (cuando la búsqueda no la entrega). */
@@ -237,7 +273,7 @@ object OneDrive {
     private fun folderPath(context: Context, folderId: String): String? = runCatching {
         val o = JSONObject(get(context, "$GRAPH/me/drive/items/$folderId?\$select=name,parentReference"))
         val parent = o.optJSONObject("parentReference")?.optString("path").orEmpty()
-            .substringAfter("root:", "").trim('/').replace("/", " / ")
+            .substringAfter("root:", "").trim('/').let { Uri.decode(it) }.replace("/", " / ")
         listOf(parent, o.optString("name")).filter { it.isNotBlank() }.joinToString(" / ")
     }.getOrNull()
 
@@ -300,7 +336,7 @@ object OneDrive {
             val isFolder = o.has("folder")
             if (!isFolder && !VectorFormat.isSupportedName(name)) continue
             val parentPath = o.optJSONObject("parentReference")?.optString("path").orEmpty()
-                .substringAfter("root:", "").trim('/').replace("/", " / ")
+                .substringAfter("root:", "").trim('/').let { Uri.decode(it) }.replace("/", " / ")
             val thumb = o.optJSONArray("thumbnails")?.optJSONObject(0)?.optJSONObject("medium")?.optString("url")
             out.add(
                 Item(

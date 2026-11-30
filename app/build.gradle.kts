@@ -14,8 +14,8 @@ android {
         applicationId = "com.anddesign.vectorviewer"
         minSdk = 28
         targetSdk = 36
-        versionCode = 13
-        versionName = "0.9.3"
+        versionCode = 14
+        versionName = "0.10.0"
     }
 
     // Firma fija para las versiones de prueba (necesaria para iniciar sesión en OneDrive y para
@@ -54,6 +54,15 @@ android {
     buildFeatures {
         compose = true
     }
+
+    packaging {
+        resources {
+            excludes += setOf(
+                "META-INF/versions/9/OSGI-INF/MANIFEST.MF", "META-INF/DEPENDENCIES", "META-INF/LICENSE*",
+                "META-INF/NOTICE*", "META-INF/INDEX.LIST", "META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA",
+            )
+        }
+    }
 }
 
 kotlin {
@@ -81,4 +90,7 @@ dependencies {
 
     // Motor SVG (Apache 2.0, uso comercial permitido)
     implementation("com.caverock:androidsvg-aar:1.4")
+
+    // Carpetas de red SMB (carpetas compartidas de Windows, NAS). Apache 2.0, uso comercial permitido
+    implementation("com.hierynomus:smbj:0.14.0")
 }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.anddesign.vectorviewer.data.OneDrive
+import com.anddesign.vectorviewer.data.NetworkShares
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -37,6 +38,9 @@ object FileUtils {
         } else if (uri.scheme == OneDrive.SCHEME) {
             name = uri.getQueryParameter("name")
             size = uri.getQueryParameter("size")?.toLongOrNull() ?: -1L
+        } else if (uri.scheme == NetworkShares.SCHEME) {
+            name = uri.getQueryParameter("name")
+            size = uri.getQueryParameter("size")?.toLongOrNull() ?: -1L
         } else if (uri.scheme == "file") {
             uri.path?.let { p -> File(p).let { f -> name = f.name; size = f.length() } }
         }
@@ -63,6 +67,10 @@ object FileUtils {
         if (uri.scheme == OneDrive.SCHEME) {
             val id = OneDrive.itemIdFromUri(uri) ?: throw IOException("Archivo de OneDrive no válido")
             return OneDrive.downloadToCache(context, id, name, uri.getQueryParameter("mod")?.toLongOrNull() ?: 0L)
+        }
+        if (uri.scheme == NetworkShares.SCHEME) {
+            val (serverId, path) = NetworkShares.parse(uri) ?: throw IOException("Archivo de red no válido")
+            return NetworkShares.downloadToCache(context, serverId, path, name, uri.getQueryParameter("mod")?.toLongOrNull() ?: 0L)
         }
         val target = cacheFileFor(context, uri, name)
         try {
