@@ -105,7 +105,6 @@ fun OneDriveScreen(folderId: String, title: String, onOpenFile: (String) -> Unit
         navScope.launch {
             val chain = runCatching { OneDrive.ancestors(context, id) }.getOrDefault(emptyList())
                 .ifEmpty { listOf(Pair(id, name)) }
-            query = ""
             val here = chain.indexOfFirst { it.first == current.id }
             val base = chain.indexOfFirst { it.first == stack.first().id }
             when {
@@ -310,6 +309,7 @@ fun OneDriveScreen(folderId: String, title: String, onOpenFile: (String) -> Unit
                         onClick = { b ->
                             val item = byId[b.key]
                             if (item != null && item.isFolder) {
+                                query = ""
                                 openFound(item.id, item.name)
                             } else if (item != null) onOpenFile(item.fileUri)
                         },
