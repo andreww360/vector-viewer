@@ -227,11 +227,29 @@ fun NetworkScreen(serverId: String, startPath: String, onOpenFile: (String) -> U
                     )
                     FileItemsView(
                         items = items, prefs = prefs, onPrefsChange = setPrefs, showLocation = searching,
-                        onClick = { b -> if (b.isDir) { query = ""; stack.add(b.key) } else onOpenFile(b.uri) },
+                        onClick = { b ->
+                            if (b.isDir) { query = ""; openFolderPath(stack, b.key) } else onOpenFile(b.uri)
+                        },
                     )
                 }
             }
         }
+    }
+}
+
+/** Abre [target] agregando cada carpeta intermedia, para que "atrás" suba de a un nivel. */
+private fun openFolderPath(stack: MutableList<String>, target: String) {
+    fun segmentsBetween(from: String, to: String): List<String> {
+        val rest = if (from.isBlank()) to else to.removePrefix("$from/")
+        var acc = from
+        return rest.split('/').filter { it.isNotBlank() }.map { seg -> acc = if (acc.isBlank()) seg else "$acc/$seg"; acc }
+    }
+    val current = stack.last()
+    val base = stack.first()
+    when {
+        current.isBlank() || target.startsWith("$current/") -> stack.addAll(segmentsBetween(current, target))
+        base.isBlank() || target.startsWith("$base/") -> { while (stack.size > 1) stack.removeAt(stack.lastIndex); stack.addAll(segmentsBetween(base, target)) }
+        else -> stack.add(target)
     }
 }
 

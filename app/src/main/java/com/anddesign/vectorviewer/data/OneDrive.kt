@@ -279,6 +279,26 @@ object OneDrive {
 
     fun folderPathOf(context: Context, folderId: String): String? = folderPath(context, folderId)
 
+    /**
+     * Carpetas desde la raíz hasta [folderId] incluida (sin la raíz), como (id, nombre).
+     * Sirve para que "atrás" suba por la ruta real al abrir una carpeta desde la búsqueda.
+     */
+    suspend fun ancestors(context: Context, folderId: String): List<Pair<String, String>> = withContext(Dispatchers.IO) {
+        val out = ArrayList<Pair<String, String>>()
+        var id = folderId
+        var steps = 0
+        while (id.isNotBlank() && steps++ < 64) {
+            val (name, parent) = OneDriveCatalog.lookup(id) ?: runCatching {
+                val o = JSONObject(get(context, "$GRAPH/me/drive/items/$id?\$select=id,name,parentReference,root"))
+                if (o.has("root")) null else Pair(o.optString("name"), o.optJSONObject("parentReference")?.optString("id").orEmpty())
+            }.getOrNull() ?: break
+            if (parent.isBlank()) break // es la raíz
+            out.add(0, Pair(id, name))
+            id = parent
+        }
+        out
+    }
+
     /** Ruta de una carpeta con el mismo formato que [Item.path] ("Trabajos / Yamaha"). */
     private fun folderPath(context: Context, folderId: String): String? = runCatching {
         val o = JSONObject(get(context, "$GRAPH/me/drive/items/$folderId?\$select=name,parentReference"))

@@ -149,6 +149,13 @@ object OneDriveCatalog {
         publish(c, false)
     }
 
+    /** Nombre y carpeta padre de un elemento, si está en algún catálogo cargado. */
+    fun lookup(id: String): Pair<String, String>? {
+        val list = synchronized(catalogs) { catalogs.values.toList() }
+        for (c in list) c.nodes[id]?.let { return Pair(it.name, it.parentId) }
+        return null
+    }
+
     // ---------------------------------------------------------------- búsqueda
 
     /**

@@ -84,6 +84,7 @@ import androidx.compose.material3.FilterChip
 import com.anddesign.vectorviewer.ui.theme.Accent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.URL
 
@@ -97,6 +98,24 @@ fun OneDriveScreen(folderId: String, title: String, onOpenFile: (String) -> Unit
     val rootName = stringResource(R.string.onedrive_root)
     val stack = remember(folderId) { mutableStateListOf(Crumb(folderId, title.ifBlank { rootName })) }
     val current = stack.last()
+    val navScope = androidx.compose.runtime.rememberCoroutineScope()
+
+    /** Abre una carpeta encontrada en la búsqueda armando la ruta completa, para que "atrás" suba de a un nivel. */
+    fun openFound(id: String, name: String) {
+        navScope.launch {
+            val chain = runCatching { OneDrive.ancestors(context, id) }.getOrDefault(emptyList())
+                .ifEmpty { listOf(Pair(id, name)) }
+            query = ""
+            val here = chain.indexOfFirst { it.first == current.id }
+            val base = chain.indexOfFirst { it.first == stack.first().id }
+            when {
+                here >= 0 -> chain.drop(here + 1).forEach { stack.add(Crumb(it.first, it.second)) }
+                base >= 0 -> { while (stack.size > 1) stack.removeAt(stack.lastIndex); chain.drop(base + 1).forEach { stack.add(Crumb(it.first, it.second)) } }
+                stack.first().id == "root" -> { while (stack.size > 1) stack.removeAt(stack.lastIndex); chain.forEach { stack.add(Crumb(it.first, it.second)) } }
+                else -> stack.add(Crumb(id, name))
+            }
+        }
+    }
     var query by rememberSaveable { mutableStateOf("") }
     var reload by remember { mutableStateOf(0) }
     var inFolder by rememberSaveable { mutableStateOf(true) }
@@ -291,8 +310,7 @@ fun OneDriveScreen(folderId: String, title: String, onOpenFile: (String) -> Unit
                         onClick = { b ->
                             val item = byId[b.key]
                             if (item != null && item.isFolder) {
-                                query = ""
-                                stack.add(Crumb(item.id, item.name))
+                                openFound(item.id, item.name)
                             } else if (item != null) onOpenFile(item.fileUri)
                         },
                     )
