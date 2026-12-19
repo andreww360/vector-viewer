@@ -145,6 +145,7 @@ fun ViewerScreen(uri: String, onBack: () -> Unit) {
     var backdrop by rememberSaveable { mutableStateOf(Repos.library.backdrop) }
     var unit by rememberSaveable { mutableStateOf(Repos.library.unit) }
     var showInfo by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
     // Ruta completa del archivo abierto (para verla y copiarla)
     val filePath by produceState<String?>(null, ready?.uri) {
         val d = ready ?: return@produceState
@@ -157,7 +158,6 @@ fun ViewerScreen(uri: String, onBack: () -> Unit) {
         copyToClipboard(context, p)
         Toast.makeText(context, pathCopiedMsg, Toast.LENGTH_SHORT).show()
     }
-    var menuOpen by remember { mutableStateOf(false) }
     val exportError = stringResource(R.string.export_error)
     val shareTitle = stringResource(R.string.share_title)
     val printError = stringResource(R.string.print_error)
