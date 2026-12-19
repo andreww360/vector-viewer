@@ -97,3 +97,32 @@ fun localPathOf(context: Context, uri: Uri): String? = try {
 } catch (e: Exception) {
     null
 }
+
+/**
+ * Ruta completa del archivo abierto: ruta real del teléfono, "OneDrive/Carpeta/archivo.ai"
+ * o "\\servidor\compartida\archivo.ai". Si el origen no da ruta (Drive, WhatsApp…), el nombre.
+ */
+suspend fun filePathOf(context: Context, uri: Uri, name: String): String {
+    localPathOf(context, uri)?.let { return it }
+    try {
+        if (uri.scheme == com.anddesign.vectorviewer.data.OneDrive.SCHEME) {
+            val id = com.anddesign.vectorviewer.data.OneDrive.itemIdFromUri(uri)
+            if (id != null) {
+                val chain = com.anddesign.vectorviewer.data.OneDrive.ancestors(context, id)
+                if (chain.isNotEmpty()) return (listOf("OneDrive") + chain.map { it.second }).joinToString("/")
+            }
+            return "OneDrive/$name"
+        }
+        if (uri.scheme == com.anddesign.vectorviewer.data.NetworkShares.SCHEME) {
+            val (serverId, path) = com.anddesign.vectorviewer.data.NetworkShares.parse(uri) ?: return name
+            val unc = com.anddesign.vectorviewer.data.NetworkShares.server(serverId)?.unc ?: return name
+            return unc + "\\" + path.trim('/').replace('/', '\\')
+        }
+        if (uri.scheme == "file") uri.path?.let { return it }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        // sin ruta: se muestra el nombre
+    }
+    return name
+}

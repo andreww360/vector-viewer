@@ -136,4 +136,6 @@
     <string name="catalog_updating">actualizando</string>
     <string name="path_copy">Copiar ruta</string>
     <string name="path_copied">Ruta copiada</string>
+    <string name="file_path_copy">Copiar ruta del archivo</string>
+    <string name="info_path">Ruta</string>
 </resources>

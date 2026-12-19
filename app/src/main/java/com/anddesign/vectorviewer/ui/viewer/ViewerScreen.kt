@@ -1,6 +1,13 @@
 package com.anddesign.vectorviewer.ui.viewer
 
 import android.app.Activity
+import android.widget.Toast
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.produceState
+import com.anddesign.vectorviewer.ui.components.copyToClipboard
+import com.anddesign.vectorviewer.ui.components.filePathOf
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.outlined.ContentCopy
 import android.app.Application
 import android.content.ClipData
 import android.content.Context
@@ -138,6 +145,18 @@ fun ViewerScreen(uri: String, onBack: () -> Unit) {
     var backdrop by rememberSaveable { mutableStateOf(Repos.library.backdrop) }
     var unit by rememberSaveable { mutableStateOf(Repos.library.unit) }
     var showInfo by remember { mutableStateOf(false) }
+    // Ruta completa del archivo abierto (para verla y copiarla)
+    val filePath by produceState<String?>(null, ready?.uri) {
+        val d = ready ?: return@produceState
+        value = filePathOf(context, d.uri, d.name)
+    }
+    val pathCopiedMsg = stringResource(R.string.path_copied)
+    fun copyFilePath() {
+        menuOpen = false
+        val p = filePath ?: ready?.name ?: return
+        copyToClipboard(context, p)
+        Toast.makeText(context, pathCopiedMsg, Toast.LENGTH_SHORT).show()
+    }
     var menuOpen by remember { mutableStateOf(false) }
     val exportError = stringResource(R.string.export_error)
     val shareTitle = stringResource(R.string.share_title)
@@ -249,12 +268,25 @@ fun ViewerScreen(uri: String, onBack: () -> Unit) {
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        ready?.name ?: "",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleMedium,
-                    )
+                    Column {
+                        Text(
+                            ready?.name ?: "",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        // Ruta del archivo: al tocarla se copia
+                        filePath?.let { p ->
+                            Text(
+                                p,
+                                maxLines = 1,
+                                overflow = TextOverflow.StartEllipsis,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = LocalContentColor.current.copy(alpha = 0.7f),
+                                modifier = Modifier.clickable { copyFilePath() },
+                            )
+                        }
+                    }
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -304,6 +336,11 @@ fun ViewerScreen(uri: String, onBack: () -> Unit) {
                                 HorizontalDivider()
                                 DropdownMenuItem(text = { Text(stringResource(R.string.export_png_300)) }, onClick = { exportPng(300) })
                                 DropdownMenuItem(text = { Text(stringResource(R.string.export_png_600)) }, onClick = { exportPng(600) })
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.file_path_copy)) },
+                                    leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
+                                    onClick = { copyFilePath() },
+                                )
                                 DropdownMenuItem(text = { Text(stringResource(R.string.share_original)) }, onClick = { shareOriginal(false) })
                                 DropdownMenuItem(text = { Text(stringResource(R.string.open_with)) }, onClick = { shareOriginal(true) })
                             }
@@ -336,7 +373,7 @@ fun ViewerScreen(uri: String, onBack: () -> Unit) {
     }
 
     if (showInfo && ready != null) {
-        InfoDialog(ready, vm.page, unit) { showInfo = false }
+        InfoDialog(ready, vm.page, unit, filePath) { showInfo = false }
     }
 }
 
@@ -505,7 +542,7 @@ private fun sizeLabel(doc: LoadedDocument, page: Int, unit: LengthUnit): String 
 }
 
 @Composable
-private fun InfoDialog(doc: LoadedDocument, page: Int, unit: LengthUnit, onDismiss: () -> Unit) {
+private fun InfoDialog(doc: LoadedDocument, page: Int, unit: LengthUnit, filePath: String?, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
@@ -520,6 +557,12 @@ private fun InfoDialog(doc: LoadedDocument, page: Int, unit: LengthUnit, onDismi
                     InfoRow("", sizeLabel(doc, page, LengthUnit.IN))
                 }
                 doc.document.engineNote?.let { InfoRow(stringResource(R.string.info_engine), it) }
+                filePath?.let { p ->
+                    Column {
+                        Text(stringResource(R.string.info_path), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        SelectionContainer { Text(p, style = MaterialTheme.typography.bodyMedium) }
+                    }
+                }
             }
         },
     )
