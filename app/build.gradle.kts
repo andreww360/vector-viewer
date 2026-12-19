@@ -14,8 +14,8 @@ android {
         applicationId = "com.anddesign.vectorviewer"
         minSdk = 28
         targetSdk = 36
-        versionCode = 19
-        versionName = "0.11.2"
+        versionCode = 20
+        versionName = "0.12.0"
     }
 
     // Firma fija para las versiones de prueba (necesaria para iniciar sesión en OneDrive y para

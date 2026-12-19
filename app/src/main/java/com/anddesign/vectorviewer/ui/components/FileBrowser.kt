@@ -104,7 +104,7 @@ data class BrowserItem(
     /** Miniatura remota (OneDrive); si es null se genera localmente. */
     val thumbUrl: String? = null,
 ) {
-    val badge: String get() = VectorFormat.fromExtension(name).badge
+    val badge: String get() = VectorFormat.badgeOf(name)
 }
 
 /** Preferencias de vista y orden, guardadas por pantalla ("folder", "search"). */

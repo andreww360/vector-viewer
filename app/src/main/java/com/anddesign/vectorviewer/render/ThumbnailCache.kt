@@ -55,7 +55,7 @@ object ThumbnailCache {
 
             gate.withPermit {
                 val bmp = runCatching {
-                    val loaded = DocumentLoader.load(context, Uri.parse(uri), MAX_BYTES_FOR_THUMB)
+                    val loaded = DocumentLoader.load(context, Uri.parse(uri), MAX_BYTES_FOR_THUMB, imageMaxSide = maxSide * 2)
                     loaded.document.use { doc -> Rendering.renderPage(doc, 0, maxSide) }
                 }.getOrNull()
                 if (bmp != null) {

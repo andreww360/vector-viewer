@@ -37,6 +37,7 @@ fun badgeColor(badge: String): Color = when (badge) {
     "CDR" -> Color(0xFF00A651)
     "DXF" -> Color(0xFF1E88E5)
     "PLT" -> Color(0xFF6D4C41)
+    "IMG", "JPG", "PNG", "WEBP", "HEIC", "HEIF", "AVIF", "GIF", "BMP" -> Color(0xFF00897B)
     else -> Color(0xFF757575)
 }
 

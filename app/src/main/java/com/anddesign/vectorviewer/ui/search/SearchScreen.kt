@@ -78,7 +78,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-private val FORMAT_FILTERS = listOf("AI", "PDF", "EPS", "SVG", "CDR", "DXF", "PLT")
+private val FORMAT_FILTERS = listOf("AI", "PDF", "EPS", "SVG", "CDR", "DXF", "PLT", "IMG")
 
 /**
  * Búsqueda: en la carpeta actual (con sus subcarpetas, recorrida en vivo) o global

@@ -14,7 +14,17 @@ object FormatDetector {
         fun magic(vararg bytes: Int): Boolean =
             header.size >= bytes.size && bytes.indices.all { (header[it].toInt() and 0xFF) == bytes[it] }
 
+        val brand = if (ascii.length >= 12 && ascii.substring(4, 8) == "ftyp") ascii.substring(8, 12) else ""
+
         return when {
+            // Fotos e imágenes
+            magic(0xFF, 0xD8, 0xFF) -> VectorFormat.IMAGE
+            magic(0x89, 0x50, 0x4E, 0x47) -> VectorFormat.IMAGE
+            ascii.startsWith("GIF8") -> VectorFormat.IMAGE
+            ascii.startsWith("RIFF") && ascii.length >= 12 && ascii.substring(8, 12) == "WEBP" -> VectorFormat.IMAGE
+            ascii.startsWith("BM") && byExt == VectorFormat.IMAGE -> VectorFormat.IMAGE
+            brand in setOf("heic", "heix", "hevc", "heim", "heis", "mif1", "msf1", "avif", "avis") -> VectorFormat.IMAGE
+
             // Illustrator CS+ guarda un PDF válido; PDF normal también empieza así.
             ascii.startsWith("%PDF") ->
                 if (byExt == VectorFormat.AI) VectorFormat.AI else VectorFormat.PDF

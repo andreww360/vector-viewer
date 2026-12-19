@@ -64,7 +64,8 @@ object OneDriveCatalog {
 
     private fun dir(context: Context): File {
         File(context.filesDir, "onedrive_catalog.json").delete() // formato anterior (sin avance guardado)
-        return File(context.filesDir, "onedrive_catalog").apply { mkdirs() }
+        File(context.filesDir, "onedrive_catalog").takeIf { it.exists() }?.deleteRecursively() // sin fotos: se rehace
+        return File(context.filesDir, "onedrive_catalog2").apply { mkdirs() }
     }
     private fun file(context: Context, scopeId: String) = File(dir(context), scopeId.replace(Regex("[^A-Za-z0-9!_-]"), "_") + ".json")
     private fun catalog(scopeId: String) = synchronized(catalogs) { catalogs.getOrPut(scopeId) { Catalog(scopeId) } }

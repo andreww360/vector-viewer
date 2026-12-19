@@ -57,6 +57,7 @@ import androidx.compose.material.icons.filled.FolderSpecial
 import androidx.compose.material.icons.outlined.Edit
 import com.anddesign.vectorviewer.data.FavoriteFolder
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -164,7 +165,12 @@ fun HomeScreen(
         openDoc.launch(arrayOf("*/*"))
     }
 
+    val versionName = remember {
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
+    }
+
     Scaffold { padding ->
+      Box(Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -255,6 +261,16 @@ fun HomeScreen(
             }
             items(others, key = { "recent:" + it.uri }) { r -> RecentRow(r, onOpenFile) }
         }
+        // Número de versión pequeño en la esquina
+        Text(
+            "v$versionName",
+            fontSize = 10.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 10.dp, bottom = padding.calculateBottomPadding() + 4.dp),
+        )
+      }
     }
 
     renaming?.let { f -> RenameFolderDialog(f) { renaming = null } }

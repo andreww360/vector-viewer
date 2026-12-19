@@ -59,6 +59,8 @@ import com.anddesign.vectorviewer.ui.components.DocThumbnail
 import com.anddesign.vectorviewer.ui.components.FormatBadge
 import com.anddesign.vectorviewer.ui.components.BrowserItem
 import com.anddesign.vectorviewer.ui.components.FileItemsView
+import com.anddesign.vectorviewer.ui.components.PathBar
+import com.anddesign.vectorviewer.ui.components.localPathOf
 import com.anddesign.vectorviewer.ui.components.SortKey
 import com.anddesign.vectorviewer.ui.components.ViewMode
 import com.anddesign.vectorviewer.ui.components.ViewPrefs
@@ -100,6 +102,8 @@ fun FolderScreen(
     val isFavorite = currentUri != null && favoriteFolders.any { it.uri == currentUri }
     // Ruta legible: "Trabajos / Yamaha / YZ250 / 2024"
     val pathLabel = (listOf(title) + stack.drop(1).map { it.name ?: "?" }).joinToString(" / ")
+    // Ruta completa para la barra copiable: ruta real del teléfono si se puede, o la ruta legible
+    val fullPath = remember(current?.uri, pathLabel) { current?.uri?.let { localPathOf(context, it) } ?: pathLabel }
     val addedMsg = stringResource(R.string.folder_fav_added)
     val removedMsg = stringResource(R.string.folder_fav_removed)
 
@@ -168,6 +172,7 @@ fun FolderScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
+            PathBar(fullPath)
             // Barra de búsqueda: abre el buscador dentro de esta carpeta (con opción de buscar en todas)
             Surface(
                 onClick = { currentUri?.let { onOpenSearch(it, current?.name ?: title) } },

@@ -69,6 +69,7 @@ import com.anddesign.vectorviewer.data.Repos
 import com.anddesign.vectorviewer.format.VectorFormat
 import com.anddesign.vectorviewer.ui.components.BrowserItem
 import com.anddesign.vectorviewer.ui.components.FileItemsView
+import com.anddesign.vectorviewer.ui.components.PathBar
 import com.anddesign.vectorviewer.ui.components.SortKey
 import com.anddesign.vectorviewer.ui.components.ViewMode
 import com.anddesign.vectorviewer.ui.components.ViewPrefs
@@ -128,6 +129,18 @@ fun OneDriveScreen(folderId: String, title: String, onOpenFile: (String) -> Unit
     val folderUri = "${OneDrive.SCHEME}://folder/${current.id}"
     val isFavorite = favorites.any { it.uri == folderUri }
     val pathLabel = (listOf("OneDrive") + stack.map { it.name }.filter { it != rootName }).joinToString(" / ")
+    // Ruta completa desde la raíz de OneDrive (aunque se haya entrado por una favorita o una búsqueda)
+    val fullPath by produceState("OneDrive/" + stack.map { it.name }.filter { it != rootName }.joinToString("/"), current.id) {
+        if (current.id == "root") { value = "OneDrive"; return@produceState }
+        try {
+            val chain = OneDrive.ancestors(context, current.id)
+            if (chain.isNotEmpty()) value = (listOf("OneDrive") + chain.map { it.second }).joinToString("/")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // se queda con la ruta armada desde la navegación
+        }
+    }
     val addedMsg = stringResource(R.string.folder_fav_added)
     val removedMsg = stringResource(R.string.folder_fav_removed)
 
@@ -205,6 +218,7 @@ fun OneDriveScreen(folderId: String, title: String, onOpenFile: (String) -> Unit
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
+            PathBar(fullPath)
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },

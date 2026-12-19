@@ -66,6 +66,15 @@
                 <data android:mimeType="image/vnd.dxf" />
                 <data android:mimeType="image/x-dxf" />
                 <data android:mimeType="application/vnd.hp-hpgl" />
+                <!-- Fotos -->
+                <data android:mimeType="image/jpeg" />
+                <data android:mimeType="image/png" />
+                <data android:mimeType="image/webp" />
+                <data android:mimeType="image/heic" />
+                <data android:mimeType="image/heif" />
+                <data android:mimeType="image/avif" />
+                <data android:mimeType="image/gif" />
+                <data android:mimeType="image/bmp" />
             </intent-filter>
 
             <!-- Regreso del inicio de sesión de Microsoft (OneDrive) -->

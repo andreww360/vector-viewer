@@ -134,4 +134,6 @@
     <string name="catalog_building">Preparando el catálogo de OneDrive para búsquedas instantáneas… %1$d elementos</string>
     <string name="catalog_status">Catálogo: %1$d elementos · actualizado %2$s</string>
     <string name="catalog_updating">actualizando</string>
+    <string name="path_copy">Copiar ruta</string>
+    <string name="path_copied">Ruta copiada</string>
 </resources>

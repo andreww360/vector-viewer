@@ -30,7 +30,7 @@ class LoadedDocument(
 
 object DocumentLoader {
 
-    suspend fun load(context: Context, uri: Uri, maxBytes: Long = Long.MAX_VALUE): LoadedDocument =
+    suspend fun load(context: Context, uri: Uri, maxBytes: Long = Long.MAX_VALUE, imageMaxSide: Int = 4096): LoadedDocument =
         withContext(Dispatchers.IO) {
             val meta = FileUtils.meta(context, uri)
             if (meta.size > maxBytes) throw DocumentException("Archivo demasiado grande para miniatura")
@@ -49,7 +49,7 @@ object DocumentLoader {
             val format = FormatDetector.detect(header, meta.name)
 
             val doc = try {
-                open(file, header, format)
+                open(file, header, format, imageMaxSide)
             } catch (e: DocumentException) {
                 throw e
             } catch (e: SecurityException) {
@@ -72,7 +72,7 @@ object DocumentLoader {
             )
         }
 
-    private fun open(file: File, header: ByteArray, format: VectorFormat): VectorDocument = when (format) {
+    private fun open(file: File, header: ByteArray, format: VectorFormat, imageMaxSide: Int): VectorDocument = when (format) {
         VectorFormat.PDF -> PdfVectorDocument(file)
         VectorFormat.AI ->
             if (String(header, 0, minOf(4, header.size), Charsets.ISO_8859_1) == "%PDF") {
@@ -85,6 +85,7 @@ object DocumentLoader {
         VectorFormat.CDR -> CdrParser.parse(file)
         VectorFormat.DXF -> DxfParser.parse(file.readText())
         VectorFormat.PLT -> HpglParser.parse(file.readText(Charsets.ISO_8859_1))
+        VectorFormat.IMAGE -> ImageDocument.open(file, imageMaxSide)
         VectorFormat.UNKNOWN -> throw DocumentException("Formato no compatible")
     }
 }

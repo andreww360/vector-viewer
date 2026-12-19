@@ -69,6 +69,7 @@ import com.anddesign.vectorviewer.data.NetworkShares
 import com.anddesign.vectorviewer.data.Repos
 import com.anddesign.vectorviewer.ui.components.BrowserItem
 import com.anddesign.vectorviewer.ui.components.FileItemsView
+import com.anddesign.vectorviewer.ui.components.PathBar
 import com.anddesign.vectorviewer.ui.components.SortKey
 import com.anddesign.vectorviewer.ui.components.ViewMode
 import com.anddesign.vectorviewer.ui.components.ViewPrefs
@@ -100,6 +101,8 @@ fun NetworkScreen(serverId: String, startPath: String, onOpenFile: (String) -> U
     val isFavorite = favorites.any { it.uri == folderUri }
     val folderName = path.substringAfterLast('/').ifBlank { server?.name ?: "" }
     val pathLabel = listOf(server?.name ?: "", path.replace("/", " / ")).filter { it.isNotBlank() }.joinToString(" / ")
+    // Ruta de red como en Windows: \\\\192.168.1.10\\Compartida\\Carpeta
+    val fullPath = (server?.unc ?: "") + if (path.isBlank()) "" else "\\" + path.trim('/').replace('/', '\\')
     val addedMsg = stringResource(R.string.folder_fav_added)
     val removedMsg = stringResource(R.string.folder_fav_removed)
     val searching = query.trim().length >= 2
@@ -166,6 +169,7 @@ fun NetworkScreen(serverId: String, startPath: String, onOpenFile: (String) -> U
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
+            PathBar(fullPath)
             OutlinedTextField(
                 value = query, onValueChange = { query = it }, singleLine = true,
                 leadingIcon = { Icon(Icons.Outlined.Search, null) },
